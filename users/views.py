@@ -22,7 +22,8 @@ from rest_framework.exceptions import ValidationError
 from .models import (
     User, Client, Project, Profile,
     ProjectTask, TaskComment, get_default_profile,
-    ProjectType, ProjectStatus, TaskStatus
+    ProjectType, ProjectStatus, TaskStatus,
+    ProjectMapping
 )
 
 
@@ -52,6 +53,7 @@ from .serializers import (
     ProjectTypeCRUDSerializer,
     ProjectStatusCRUDSerializer,
     TaskStatusCRUDSerializer,
+    ProjectMappingSerializer,
 )
 
 # 1 Pagination Configuration
@@ -62,6 +64,7 @@ class ClientPagination(PageNumberPagination):
     max_page_size = 100
 
 # 2. User List, Search, Filters, Pagination and Create API
+
 
 class UserListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -94,10 +97,13 @@ class UserListCreateAPIView(APIView):
         user_status = validated_filters.get('status', 'Active')
         date_from = validated_filters.get('date_from', '')
         date_to = validated_filters.get('date_to', '')
-
-        # Profile Filter Through Name or ID
         profile = validated_filters.get('profile', '').strip()
         profile_id = validated_filters.get('profile_id')
+
+        search = validated_filters.get('search', '')
+        gender = validated_filters.get('gender', '')
+        blood_group = validated_filters.get('blood_group', '')
+        nationality = validated_filters.get('nationality', '')
 
         if is_admin:
 
@@ -168,8 +174,6 @@ class UserListCreateAPIView(APIView):
         ).order_by('id')
 
         # Search Filter
-        search = request.query_params.get('search', '').strip()
-
         if search:
             users = users.filter(
                 Q(first_name__icontains=search) |
@@ -180,27 +184,21 @@ class UserListCreateAPIView(APIView):
             )
 
         # Gender Filter
-        gender = request.query_params.get('gender')
-
         if gender:
             users = users.filter(
-                gender__iexact=gender.strip()
+                gender__iexact=gender
             )
 
         # Blood Group Filter
-        blood_group = request.query_params.get('blood_group')
-
         if blood_group:
             users = users.filter(
-                blood_group__iexact=blood_group.strip()
+                blood_group__iexact=blood_group
             )
 
         # Nationality Filter
-        nationality = request.query_params.get('nationality')
-
         if nationality:
             users = users.filter(
-                nationality__icontains=nationality.strip()
+                nationality__icontains=nationality
             )
 
         # Date of Birth Range Filter
@@ -228,7 +226,7 @@ class UserListCreateAPIView(APIView):
         ]
 
         has_filters = any(
-            request.query_params.get(param, '').strip()
+            validated_filters.get(param, '')
             for param in filter_params
         )
 
@@ -279,16 +277,6 @@ class UserListCreateAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        request_data_serializer = UserCreateSerializer()
-
-        try:
-            request_data_serializer.validate_request_data(request.data)
-        except ValidationError as exc:
-            return Response(
-                {'error': str(exc.detail[0])},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         serializer = UserCreateSerializer(
             data=request.data,
             context={'request': request}
@@ -332,7 +320,123 @@ class UserListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-#3.User Retrieve, Update, Partial Update and Soft Delete API
+
+
+#3 Available Team Leaders List API
+
+class AvailableTeamLeadersAPIView(APIView):
+    renderer_classes = [JSONRenderer]
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        user = request.user
+        profile = getattr(user, 'profile', None)
+        role = profile.name if profile else ''
+
+        requested_role = request.query_params.get('role', '').strip()
+
+        if requested_role not in ['Team Leader', 'Developer']:
+            return Response(
+                {
+                    'error': 'Please provide a valid role: Team Leader or Developer.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if role == 'Team Leader':
+            if requested_role != 'Developer':
+                return Response(
+                    {
+                        'error': 'Team Leaders can access only the Developers list.'
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        elif role not in ['Super Admin', 'Admin', 'Manager']:
+            return Response(
+                {
+                    'error': 'You do not have permission to access this list.'
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        available_users = User.objects.filter(
+            profile__name__iexact=requested_role,
+            status__iexact='Active'
+        )
+
+        if role == 'Admin':
+            available_users = available_users.exclude(
+                Q(created_by__profile__name__iexact='Super Admin')
+            )
+
+        available_users = available_users.order_by('id')
+
+        if role == 'Manager' and requested_role == 'Team Leader':
+            results = [
+                {
+                    'id': available_user.id,
+                    'username': available_user.username,
+                    'first_name': available_user.first_name,
+                    'last_name': available_user.last_name,
+                    'email': available_user.email,
+                    'profiles': {
+                        'id': available_user.profile.id,
+                        'role': available_user.profile.profile_data.get(
+                            'role', available_user.profile.name
+                        ),
+                        'is_active': available_user.profile.profile_data.get(
+                            'is_active',
+                            available_user.profile.status == 'Active'
+                        ),
+                        'is_default': available_user.profile.is_default
+                    } if available_user.profile else None
+                }
+                for available_user in available_users
+            ]
+
+        elif role == 'Team Leader' and requested_role == 'Developer':
+            results = [
+                {
+                    'id': available_user.id,
+                    'username': available_user.username,
+                    'first_name': available_user.first_name,
+                    'last_name': available_user.last_name,
+                    'email': available_user.email,
+                    'profiles': {
+                        'id': available_user.profile.id,
+                        'role': available_user.profile.profile_data.get(
+                            'role', available_user.profile.name
+                        ),
+                        'is_active': available_user.profile.profile_data.get(
+                            'is_active',
+                            available_user.profile.status == 'Active'
+                        ),
+                        'is_default': available_user.profile.is_default
+                    } if available_user.profile else None
+                }
+                for available_user in available_users
+            ]
+
+        else:
+            serializer = UserSerializer(
+                available_users,
+                many=True,
+                context={'request': request}
+            )
+            results = serializer.data
+
+        return Response(
+            {
+                'count': available_users.count(),
+                'results': results
+            },
+            status=status.HTTP_200_OK
+        )
+
+#4.User Retrieve, Update, Partial Update and Soft Delete API
 
 class UserDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -396,18 +500,19 @@ class UserDetailAPIView(APIView):
 
         return Response(serializer.data)
 
-    # Update Active User / Client (PUT)
     def put(self, request, pk):
 
-        # Validate Action
-        if (
-            'action' in request.data
-            and request.data.get('action') != 'delete'
-        ):
-            return Response(
-                {'error': 'Invalid action. Only "delete" is allowed.'},
-                status=status.HTTP_400_BAD_REQUEST
+        if 'action' in request.data:
+            action_serializer = UserUpdateSerializer(
+                data={'action': request.data.get('action')},
+                partial=True
             )
+
+            if not action_serializer.is_valid():
+                return Response(
+                    {'error': action_serializer.errors['action'][0]},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         if request.data.get('action') == 'delete':
 
@@ -442,7 +547,6 @@ class UserDetailAPIView(APIView):
                     status=status.HTTP_200_OK
                 )
 
-            # User Soft Delete
             user.status = 'Inactive'
             user.is_deleted = True
             user.modified_by = request.user
@@ -518,7 +622,6 @@ class UserDetailAPIView(APIView):
             ).data
         )
 
-    # Update Active User / Client (PATCH)
     def patch(self, request, pk):
 
         if (
@@ -566,8 +669,7 @@ class UserDetailAPIView(APIView):
             ).data
         )
 
-
-# 4. User JSON Profile Configuration API
+# 5. User JSON Profile Configuration API
 
 class UserProfileDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -617,7 +719,7 @@ class UserProfileDetailAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 5. User Login and JWT Authentication API
+# 6. User Login and JWT Authentication API
 
 class LoginAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -632,7 +734,7 @@ class LoginAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 6.Send Verification OTP API
+# 7.Send Verification OTP API
 
 class SendOTPAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -673,7 +775,7 @@ class SendOTPAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 7. Verify OTP API
+# 8. Verify OTP API
 
 class VerifyOTPAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -714,7 +816,7 @@ class VerifyOTPAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 8. Forgot Password and Send OTP API
+# 9. Forgot Password and Send OTP API
 
 class ForgotPasswordAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -761,7 +863,7 @@ class ForgotPasswordAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 9. Reset Password API
+# 10. Reset Password API
 
 class ResetPasswordAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -802,7 +904,7 @@ class ResetPasswordAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 10. Client List, Search, Filters, Pagination and Create API
+# 11. Client List, Search, Filters, Pagination and Create API
 
 class ClientListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -813,7 +915,6 @@ class ClientListCreateAPIView(APIView):
     # Get Clients
     def get(self, request):
 
-        # Status and Date Query Validation
         query_serializer = ClientListQuerySerializer(
             data=request.query_params
         )
@@ -906,7 +1007,7 @@ class ClientListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-# 11. Retrieve, Update and Soft Delete Client API
+# 12. Retrieve, Update and Soft Delete Client API
 
 class ClientDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -961,7 +1062,7 @@ class ClientDetailAPIView(APIView):
         serializer.save(modified_by=user)
         return Response(serializer.data)
 
-#12. Project List, Search, Filters, Pagination and Create API
+#13. Project List, Search, Filters, Pagination and Create API
 
 
 class ProjectListCreateAPIView(APIView):
@@ -973,7 +1074,6 @@ class ProjectListCreateAPIView(APIView):
 
     def get(self, request):
 
-        # Query Parameter Validation
         query_serializer = ProjectListQuerySerializer(
             data=request.query_params
         )
@@ -1036,7 +1136,7 @@ class ProjectListCreateAPIView(APIView):
 
         elif role == 'Team Leader':
             projects = projects.filter(
-                team_leaders=user
+                project_mappings__assign_to=user
             ).distinct()
 
             if not projects.exists():
@@ -1284,7 +1384,8 @@ class ProjectListCreateAPIView(APIView):
             project,
             context={
                 'request': request,
-                'is_create_response': True
+                'is_create_response': True,
+                'payload_fields': set(request.data.keys())
             }
         )
 
@@ -1294,9 +1395,7 @@ class ProjectListCreateAPIView(APIView):
         )
 
 
-# 13.Project Retrieve, Update, Partial Update and Soft Delete API
-
-
+# 14.Project Retrieve, Update, Partial Update and Soft Delete API
 
 class ProjectDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -1332,7 +1431,7 @@ class ProjectDetailAPIView(APIView):
 
         elif role == 'Team Leader':
             projects = projects.filter(
-                team_leaders=user
+                project_mappings__assign_to=user
             ).distinct()
 
         elif role == 'Client' or user.is_client:
@@ -1381,16 +1480,25 @@ class ProjectDetailAPIView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-            if not request.data or not set(request.data.keys()).issubset({'team_leaders', 'status'}):
+            allowed_fields = {
+                'description',
+                'status',
+                'new_attachments'
+            }
+
+            if (
+                not request.data
+                or not set(request.data.keys()).issubset(allowed_fields)
+            ):
                 return Response(
                     {
-                        'error': 'Managers can only update project status and assign Team Leaders to their own projects.'
+                        'error': 'Managers can only update description, status and add attachments to their own projects.'
                     },
                     status=status.HTTP_403_FORBIDDEN
                 )
 
             project = get_object_or_404(
-                Project.objects.filter(assigned_manager=user),
+                self.get_user_projects(request),
                 pk=pk
             )
 
@@ -1474,16 +1582,25 @@ class ProjectDetailAPIView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-            if not request.data or not set(request.data.keys()).issubset({'team_leaders', 'status'}):
+            allowed_fields = {
+                'description',
+                'status',
+                'new_attachments'
+            }
+
+            if (
+                not request.data
+                or not set(request.data.keys()).issubset(allowed_fields)
+            ):
                 return Response(
                     {
-                        'error': 'Managers can only update project status and assign Team Leaders to their own projects.'
+                        'error': 'Managers can only update description, status and add attachments to their own projects.'
                     },
                     status=status.HTTP_403_FORBIDDEN
                 )
 
             project = get_object_or_404(
-                Project.objects.filter(assigned_manager=user),
+                self.get_user_projects(request),
                 pk=pk
             )
 
@@ -1528,10 +1645,7 @@ class ProjectDetailAPIView(APIView):
         return Response(serializer.data)
 
 
-
-
-
-# 14. Profile List and Create API
+# 15. Profile List and Create API
 
 class ProfileListAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -1619,7 +1733,7 @@ class ProfileListAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-#15. Profile Retrieve, Update, Partial Update and Permanent Delete API
+#16. Profile Retrieve, Update, Partial Update and Permanent Delete API
 
 class ProfileDetailAPIView(APIView):
 
@@ -1729,7 +1843,7 @@ class ProfileDetailAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 16 Get Users by Profile API
+# 17 Get Users by Profile API
 
 class ProfileUsersAPIView(APIView):
 
@@ -1780,7 +1894,7 @@ class ProfileUsersAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 17. Restore Inactive Users API
+# 18. Restore Inactive Users API
 
 class UserRestoreAPIView(APIView):
 
@@ -1859,7 +1973,7 @@ class UserRestoreAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 18. Restore Inactive Clients API
+# 19. Restore Inactive Clients API
 
 class ClientRestoreAPIView(APIView):
 
@@ -1928,7 +2042,7 @@ class ClientRestoreAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 19. Restore Inactive Projects API
+# 20. Restore Inactive Projects API
 
 class ProjectRestoreAPIView(APIView):
 
@@ -1974,8 +2088,7 @@ class ProjectRestoreAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 20 Project Task List, Search, Filter and Create API
-
+# 21 Project Task List, Search, Filter and Create API
 
 class ProjectTaskListCreateAPIView(APIView):
 
@@ -2016,8 +2129,9 @@ class ProjectTaskListCreateAPIView(APIView):
 
         elif role == 'Team Leader':
             tasks = tasks.filter(
-                team_leader=user
-            )
+                Q(team_leader=user) |
+                Q(created_by=user)
+                ).distinct()
 
         else:
             return Response(
@@ -2123,17 +2237,6 @@ class ProjectTaskListCreateAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        if (
-            role == 'Team Leader'
-            and 'team_leader' in serializer.validated_data
-        ):
-            return Response(
-                {
-                    'error': 'Team Leaders can assign Developers only.'
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         project = serializer.validated_data.get('project')
 
         if role == 'Manager':
@@ -2141,15 +2244,6 @@ class ProjectTaskListCreateAPIView(APIView):
                 return Response(
                     {
                         'error': 'You can create tasks only in your assigned projects.'
-                    },
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
-        elif role == 'Team Leader':
-            if not project.team_leaders.filter(id=user.id).exists():
-                return Response(
-                    {
-                        'error': 'You can create tasks only in projects assigned to you.'
                     },
                     status=status.HTTP_403_FORBIDDEN
                 )
@@ -2172,9 +2266,7 @@ class ProjectTaskListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-
-# 21. Project Task Detail API
-
+# 22. Project Task Detail API
 
 class ProjectTaskDetailAPIView(APIView):
 
@@ -2250,26 +2342,14 @@ class ProjectTaskDetailAPIView(APIView):
         if role == 'Manager':
             if (
                 task.project.assigned_manager_id == user.id
-                and (
-                    task.created_by_id == user.id
-                    or (
-                        task.created_by
-                        and task.created_by.profile
-                        and task.created_by.profile.name == 'Team Leader'
-                    )
-                )
+                and task.created_by_id == user.id
             ):
                 return task
 
             return None
 
         if role == 'Team Leader':
-            if (
-                task.created_by_id == user.id
-                and task.project.team_leaders.filter(
-                    id=user.id
-                ).exists()
-            ):
+            if task.created_by_id == user.id:
                 return task
 
             return None
@@ -2343,17 +2423,6 @@ class ProjectTaskDetailAPIView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        elif role == 'Team Leader':
-            if not project.team_leaders.filter(
-                id=user.id
-            ).exists():
-                return Response(
-                    {
-                        'error': 'You can update tasks only in projects assigned to you.'
-                    },
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
         task = serializer.save(modified_by=request.user)
 
         return Response(
@@ -2400,17 +2469,6 @@ class ProjectTaskDetailAPIView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        elif role == 'Team Leader':
-            if not project.team_leaders.filter(
-                id=user.id
-            ).exists():
-                return Response(
-                    {
-                        'error': 'You can update tasks only in projects assigned to you.'
-                    },
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
         task = serializer.save(modified_by=request.user)
 
         return Response(
@@ -2439,8 +2497,7 @@ class ProjectTaskDetailAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-
-# 22. Task Comment List and Create API
+# 23. Task Comment List and Create API
 
 class TaskCommentListCreateAPIView(APIView):
 
@@ -2568,7 +2625,7 @@ class TaskCommentListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-# 23. Master Data List and Create API
+# 24. Master Data List and Create API
 
 class MasterDataListCreateAPIView(APIView):
 
@@ -2611,7 +2668,7 @@ class MasterDataListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-# 24. Master Data Retrieve, Update, Partial Update and Delete API
+# 25. Master Data Retrieve, Update, Partial Update and Delete API
 
 class MasterDataDetailAPIView(APIView):
 
@@ -2699,7 +2756,7 @@ class MasterDataDetailAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# 25. Project Type CRUD APIs
+# 26. Project Type CRUD APIs
 
 class ProjectTypeListCreateAPIView(MasterDataListCreateAPIView):
     model = ProjectType
@@ -2709,7 +2766,7 @@ class ProjectTypeDetailAPIView(MasterDataDetailAPIView):
     model = ProjectType
     serializer_class = ProjectTypeCRUDSerializer
 
-# 26. Project Status CRUD APIs
+# 27. Project Status CRUD APIs
 
 class ProjectStatusListCreateAPIView(MasterDataListCreateAPIView):
     model = ProjectStatus
@@ -2719,7 +2776,7 @@ class ProjectStatusDetailAPIView(MasterDataDetailAPIView):
     model = ProjectStatus
     serializer_class = ProjectStatusCRUDSerializer
 
-# 27. Task Status CRUD APIs
+# 28. Task Status CRUD APIs
 
 class TaskStatusListCreateAPIView(MasterDataListCreateAPIView):
     model = TaskStatus
@@ -2727,4 +2784,125 @@ class TaskStatusListCreateAPIView(MasterDataListCreateAPIView):
 
 class TaskStatusDetailAPIView(MasterDataDetailAPIView):
     model = TaskStatus
-    serializer_class = TaskStatusCRUDSerializer
+    serializer_class = TaskStatusCRUDSerializer 
+
+
+# 29. Project Mapping List and Create API
+
+class ProjectMappingListCreateAPIView(APIView):
+
+    renderer_classes = [JSONRenderer]
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+    serializer_class = ProjectMappingSerializer
+
+    def get(self, request):
+
+        user = request.user
+        profile = getattr(user, 'profile', None)
+        role = profile.name if profile else ''
+
+        mappings = ProjectMapping.objects.select_related(
+            'project', 'created_by', 'assigned_by'
+        ).prefetch_related(
+            'assign_to'
+        ).order_by('id')
+
+        if role == 'Super Admin':
+            pass
+
+        elif role == 'Admin':
+            mappings = mappings.exclude(
+                Q(created_by__profile__name__iexact='Super Admin') |
+                Q(project__created_by__profile__name__iexact='Super Admin')
+            )
+
+        elif role == 'Manager':
+            mappings = mappings.filter(
+                project__assigned_manager=user
+            )
+
+        elif role == 'Team Leader':
+            mappings = mappings.filter(
+                assign_to=user
+            )
+
+        else:
+            return Response(
+                {'error': 'You do not have permission to view project mappings.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = ProjectMappingSerializer(
+            mappings,
+            many=True,
+            context={'request': request}
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+    def post(self, request):
+
+        user = request.user
+        profile = getattr(user, 'profile', None)
+        role = profile.name if profile else ''
+
+        if role not in ['Super Admin', 'Admin', 'Manager']:
+            return Response(
+                {'error': 'Only Super Admin, Admin and Manager can assign Team Leaders to projects.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = ProjectMappingSerializer(
+            data=request.data,
+            context={'request': request}
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        project = serializer.validated_data['project']
+
+        if role == 'Admin' and (
+            project.created_by
+            and project.created_by.profile
+            and project.created_by.profile.name == 'Super Admin'
+        ):
+            return Response(
+                {'error': 'Admin cannot access projects created by Super Admin.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        mapping = serializer.save(
+            created_by=user,
+            assigned_by=user,
+            modified_by=None
+        )
+
+        if role == 'Manager':
+            team_leaders = mapping.assign_to.all()
+
+            for team_leader in team_leaders:
+                if team_leader.email:
+                    send_mail(
+                        subject=f'New Project Assignment: {project.project_title}',
+                        message=(
+                            f'Hello {team_leader.first_name or team_leader.username},\n\n'
+                            f'You have been assigned to the project "{project.project_title}".\n'
+                            f'Assigned by: {user.get_full_name() or user.username}\n\n'
+                            'Please log in to view the project details.'
+                        ),
+                        from_email=None,
+                        recipient_list=[team_leader.email],
+                        fail_silently=False
+                    )
+
+        return Response(
+            ProjectMappingSerializer(
+                mapping,
+                context={'request': request}
+            ).data,
+            status=status.HTTP_201_CREATED
+        )

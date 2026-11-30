@@ -5,6 +5,7 @@ from .views import (
     UserListCreateAPIView,
     UserDetailAPIView,
     UserProfileDetailAPIView,
+     AvailableTeamLeadersAPIView,
     ClientListCreateAPIView,
     ClientDetailAPIView,
     ProjectListCreateAPIView,
@@ -29,6 +30,7 @@ from .views import (
     ProjectStatusDetailAPIView,
     TaskStatusListCreateAPIView,
     TaskStatusDetailAPIView,
+    ProjectMappingListCreateAPIView,
 )
 
 from .exceptions import invalid_api_url
@@ -41,6 +43,17 @@ urlpatterns = [
         'users/',
         UserListCreateAPIView.as_view(),
         name='user-list-create'
+    ),
+        # Available Team Leaders API
+    path(
+        'available-team-leaders/',
+        AvailableTeamLeadersAPIView.as_view(),
+        name='available-team-leaders'
+    ),
+    path(
+        'available-team-leaders/',
+         AvailableTeamLeadersAPIView.as_view(),
+         name='available-team-leaders'
     ),
 
     # User Restore APIs
@@ -99,6 +112,13 @@ urlpatterns = [
         'projects/<int:pk>/',
         ProjectDetailAPIView.as_view(),
         name='project-detail'
+    ),
+
+    # Project Mapping APIs
+    path(
+        'project-mappings/',
+        ProjectMappingListCreateAPIView.as_view(),
+        name='project-mapping-list-create'
     ),
 
     # Project Task APIs

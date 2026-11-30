@@ -71,12 +71,17 @@ class Project(BaseModel):
     client = models.ForeignKey(Client,on_delete=models.CASCADE,null=True,blank=True,related_name='projects')
     user_client = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='user_client_projects',limit_choices_to={'profile__name': 'Client'})
     assigned_manager = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='managed_projects',limit_choices_to={'profile__name': 'Manager'})
-    team_leaders = models.ManyToManyField(settings.AUTH_USER_MODEL,blank=True,related_name='assigned_team_leader_projects',limit_choices_to={'profile__name': 'Team Leader'})
     is_deleted = models.BooleanField(default=False)
 
     def __str__(self):
         return self.project_title if self.project_title else "Project"
-    
+
+# ProjectMapping Model
+class ProjectMapping(BaseModel):
+    project = models.ForeignKey(Project,on_delete=models.CASCADE,related_name='project_mappings')
+    assign_to = models.ManyToManyField(User,related_name='mapped_projects')
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='assigned_project_mappings')
+
 # ProjectAttachment Model
 class ProjectAttachment(models.Model):
 
