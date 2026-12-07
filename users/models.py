@@ -44,7 +44,7 @@ class User(AbstractUser, BaseModel):
     otp_expires_at = models.DateTimeField(null=True, blank=True)
     otp_request_timestamps = models.JSONField(default=list, null=True, blank=True)
 
-#Client Model
+#Client Model   
 class Client(BaseModel):
 
     first_name = models.CharField(max_length=50, null=True, blank=True)
@@ -78,20 +78,45 @@ class Project(BaseModel):
 
 # ProjectMapping Model
 class ProjectMapping(BaseModel):
-    project = models.ForeignKey(Project,on_delete=models.CASCADE,related_name='project_mappings')
-    assign_to = models.ManyToManyField(User,related_name='mapped_projects')
-    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='assigned_project_mappings')
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='project_mappings'
+    )
+
+    assign_to = models.ManyToManyField(
+        User,
+        related_name='mapped_projects'
+    )
+
+    developers = models.ManyToManyField(
+        User,
+        related_name='assigned_projects',
+        blank=True
+    )
+
+    developer_assignments = models.JSONField(
+        default=dict,
+        blank=True
+    )
 
 # ProjectAttachment Model
+
 class ProjectAttachment(models.Model):
 
-    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='attachments')
+    project = models.ForeignKey(Project,on_delete=models.CASCADE,related_name='attachments',null=True,blank=True)
+    task = models.ForeignKey('ProjectTask',on_delete=models.CASCADE,related_name='attachments',null=True,blank=True)
     attachment = models.FileField(upload_to='project_attachments/')
-    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='uploaded_project_attachments')
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='uploaded_project_attachments')
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Attachment for {self.project}"
+        if self.task:
+            return f"Attachment for Task: {self.task.task_title}"
+
+        return f"Attachment for Project: {self.project}"
+
 
 # ProjectTask Model
 class ProjectTask(BaseModel):
@@ -103,7 +128,7 @@ class ProjectTask(BaseModel):
     start_date = models.DateField(auto_now_add=True)
     completion_date = models.DateField(null=True, blank=True)
     deadline_date = models.DateField()
-    task_status_master = models.ForeignKey('TaskStatus', on_delete=models.PROTECT, null=True, blank=True, related_name='tasks')
+    task_status = models.CharField(max_length=100, default='Pending')
 
     class Meta:
         constraints = [
@@ -194,3 +219,21 @@ class Profile(BaseModel):
 
     def __str__(self):
         return f"{self.name} - {self.profile_data.get('role', self.name)}"
+
+
+
+# Project SubTask Model
+
+class ProjectSubTask(BaseModel):
+
+    task = models.ForeignKey(ProjectTask,on_delete=models.CASCADE,related_name='sub_tasks')
+    developer = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='assigned_sub_tasks',limit_choices_to={'profile__name': 'Developer'})
+    comment = models.ForeignKey('TaskComment',on_delete=models.SET_NULL,null=True,blank=True,related_name='sub_tasks')
+    sub_task_title = models.CharField(max_length=255)
+    start_date = models.DateField(auto_now_add=True)
+    completion_date = models.DateField(null=True, blank=True)
+    deadline_date = models.DateField()
+    task_status = models.CharField(max_length=100, default='Pending')
+
+    def __str__(self):
+        return self.sub_task_title

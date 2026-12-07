@@ -1,15 +1,17 @@
 
 from django.urls import path
 
+
 from .views import (
     UserListCreateAPIView,
     UserDetailAPIView,
     UserProfileDetailAPIView,
-     AvailableTeamLeadersAPIView,
+    AvailableTeamLeadersAPIView,
     ClientListCreateAPIView,
     ClientDetailAPIView,
     ProjectListCreateAPIView,
     ProjectDetailAPIView,
+    ProjectPercentageAPIView,
     LoginAPIView,
     SendOTPAPIView,
     VerifyOTPAPIView,
@@ -31,6 +33,7 @@ from .views import (
     TaskStatusListCreateAPIView,
     TaskStatusDetailAPIView,
     ProjectMappingListCreateAPIView,
+    ProjectSubTaskListCreateAPIView,
 )
 
 from .exceptions import invalid_api_url
@@ -44,16 +47,12 @@ urlpatterns = [
         UserListCreateAPIView.as_view(),
         name='user-list-create'
     ),
-        # Available Team Leaders API
+
+    # Available Team Leaders API
     path(
         'available-team-leaders/',
         AvailableTeamLeadersAPIView.as_view(),
         name='available-team-leaders'
-    ),
-    path(
-        'available-team-leaders/',
-         AvailableTeamLeadersAPIView.as_view(),
-         name='available-team-leaders'
     ),
 
     # User Restore APIs
@@ -114,11 +113,28 @@ urlpatterns = [
         name='project-detail'
     ),
 
+    # Project Percentage API
+    path(
+        'project-percentage/',
+        ProjectPercentageAPIView.as_view(),
+        name='project-percentage'
+    ),
+    path(
+        'project-percentage/<int:project_id>/',
+        ProjectPercentageAPIView.as_view(),
+        name='project-percentage-detail'
+    ),
+
     # Project Mapping APIs
     path(
         'project-mappings/',
         ProjectMappingListCreateAPIView.as_view(),
         name='project-mapping-list-create'
+    ),
+    path(
+        'project-mappings/<int:pk>/',
+        ProjectMappingListCreateAPIView.as_view(),
+        name='project-mapping-detail'
     ),
 
     # Project Task APIs
@@ -131,6 +147,18 @@ urlpatterns = [
         'projects/tasks/<int:pk>/',
         ProjectTaskDetailAPIView.as_view(),
         name='project-task-detail'
+    ),
+
+    # Project SubTask APIs
+    path(
+        'project-subtasks/',
+        ProjectSubTaskListCreateAPIView.as_view(),
+        name='project-subtasks'
+    ),
+    path(
+        'project-subtasks/<int:pk>/',
+        ProjectSubTaskListCreateAPIView.as_view(),
+        name='project-subtask-detail'
     ),
 
     # Task Comment APIs
@@ -215,4 +243,5 @@ urlpatterns = [
         invalid_api_url,
         name='invalid-api-url'
     ),
+
 ]
