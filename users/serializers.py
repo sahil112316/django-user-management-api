@@ -1577,8 +1577,22 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         data = super().to_representation(instance)
 
+        # Project Type ID and Name
+        data['type'] = (
+            {
+                'id': instance.project_type_master.id,
+                'name': instance.project_type_master.name
+            }
+            if instance.project_type_master
+            else None
+        )
+
+        # Project Status ID and Name
         data['status'] = (
-            instance.project_status_master.name
+            {
+                'id': instance.project_status_master.id,
+                'name': instance.project_status_master.name
+            }
             if instance.project_status_master
             else None
         )
@@ -1983,13 +1997,8 @@ class ProjectMappingSerializer(serializers.ModelSerializer):
 
         elif self.instance and action == 'assign_developers':
 
-            request = self.context.get('request')
-            user = request.user
-
             assignments = self.instance.developer_assignments or {}
 
-            # Check whether these Developers are already assigned
-            # to any Team Leader in this project.
             assigned_developer_ids = set()
 
             for assigned_ids in assignments.values():
@@ -2009,8 +2018,6 @@ class ProjectMappingSerializer(serializers.ModelSerializer):
                     f'Developer(s) with ID {duplicate_ids} are already assigned to a Team Leader.'
                 )
 
-            # Existing M2M assignments without JSON ownership
-            # cannot safely be assigned to another Team Leader.
             existing_ids = set(
                 self.instance.developers.values_list('id', flat=True)
             )
@@ -2095,7 +2102,7 @@ class ProjectMappingSerializer(serializers.ModelSerializer):
 
             if role == 'Manager':
 
-                if project.assigned_manager_id != user.id:
+                if project is None or project.assigned_manager_id != user.id:
                     raise serializers.ValidationError({
                         'project': 'You can assign Team Leaders only to your assigned projects.'
                     })
@@ -2216,6 +2223,10 @@ class ProjectMappingSerializer(serializers.ModelSerializer):
 
                 data.pop('id', None)
                 data.pop('assign_to', None)
+
+        # Hide mapping ID only when explicitly requested by GET.
+        if self.context.get('hide_mapping_id'):
+            data.pop('id', None)
 
         return data
 
@@ -2342,11 +2353,12 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
 
         role = validated_data['name']
+        validated_data['is_default'] = True
 
         return Profile.objects.create(
             name=role,
             profile_data={"role": role},
-            is_default=False
+            is_default=True
         )
 
     # Update Custom Profile
@@ -2521,8 +2533,17 @@ class ProjectTaskStatusField(serializers.Field):
         return None
 
 #35 ProjectTaskSerializer
-
 class ProjectTaskSerializer(serializers.ModelSerializer):
+
+    action = serializers.CharField(
+        required=False,
+        write_only=True,
+        error_messages={
+            'invalid': 'Action must be a valid string.',
+            'blank': 'Action cannot be blank.',
+            'null': 'Action cannot be null.'
+        }
+    )
 
     project_id = serializers.PrimaryKeyRelatedField(
         source='project',
@@ -2617,6 +2638,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
         fields = [
             'id',
+            'action',
             'task_title',
             'project',
             'project_id',
@@ -2656,8 +2678,20 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
 
+        validated_data.pop('action', None)
+
         developer = validated_data.pop('developers', None)
         team_leader = validated_data.pop('team_leader', None)
+
+        request = self.context.get('request')
+
+        if request and request.user.is_authenticated:
+
+            profile = getattr(request.user, 'profile', None)
+            role = profile.name if profile else ''
+
+            if role == 'Team Leader':
+                team_leader = request.user
 
         task = super().create(validated_data)
 
@@ -2670,6 +2704,8 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
         return task
 
     def update(self, instance, validated_data):
+
+        validated_data.pop('action', None)
 
         developer = validated_data.pop(
             'developers',
@@ -2759,6 +2795,20 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
 
+        action = attrs.get('action')
+
+        if action is not None:
+            action = action.strip().lower()
+
+            if action != 'delete':
+                raise serializers.ValidationError({
+                    'action': 'Invalid action. Only delete is allowed.'
+                })
+
+            attrs['action'] = action
+
+            return attrs
+
         request = self.context.get('request')
 
         if request and request.user.is_authenticated:
@@ -2846,29 +2896,37 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
         data = super().to_representation(instance)
 
+        # Task Status ID and Name
+        task_status = TaskStatus.objects.filter(
+            name__iexact=instance.task_status
+        ).first()
+
+        data['task_status'] = (
+            {
+                'id': task_status.id,
+                'name': task_status.name
+            }
+            if task_status
+            else {
+                'id': None,
+                'name': instance.task_status
+            }
+        )
+
         if instance.modified_by is None:
             data.pop('modified_by', None)
             data.pop('updated_at', None)
 
-        # Hide empty Team Leader
+        # Always show Team Leader field.
+        # If no Team Leader is assigned, return an empty list.
         if not data.get('team_leader'):
-            data.pop('team_leader', None)
+            data['team_leader'] = []
 
         # Hide empty attachments
         if not data.get('attachments'):
             data.pop('attachments', None)
 
         request = self.context.get('request')
-
-        if request and request.user.is_authenticated:
-
-            profile = getattr(request.user, 'profile', None)
-            role = profile.name if profile else ''
-
-            if role == 'Developer':
-
-                if not instance.team_leader.exists():
-                    data.pop('team_leader', None)
 
         if self.context.get('is_create_response'):
             data.pop('updated_at', None)
@@ -2877,11 +2935,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                 if 'developers' not in request.data:
                     data.pop('developers', None)
 
-                if 'team_leader' not in request.data:
-                    data.pop('team_leader', None)
-
         return data
-
 
 # 36. Task Comment Serializer
 class TaskCommentSerializer(serializers.ModelSerializer):
@@ -3025,6 +3079,7 @@ class TaskCommentListQuerySerializer(serializers.Serializer):
         return value
 
 # 39. Master Data CRUD Base Serializer
+# 39. Master Data CRUD Base Serializer
 class MasterDataCRUDSerializer(serializers.ModelSerializer):
 
     name = serializers.CharField(
@@ -3047,6 +3102,7 @@ class MasterDataCRUDSerializer(serializers.ModelSerializer):
             'id',
             'name',
             'is_active',
+            'is_default',
             'created_by',
             'modified_by',
             'created_at',
@@ -3055,6 +3111,7 @@ class MasterDataCRUDSerializer(serializers.ModelSerializer):
 
         read_only_fields = [
             'id',
+            'is_default',
             'created_by',
             'modified_by',
             'created_at',
@@ -3083,6 +3140,20 @@ class MasterDataCRUDSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+    def create(self, validated_data):
+
+        request = self.context.get('request')
+
+        profile = getattr(request.user, 'profile', None) if request else None
+        role = profile.name if profile else ''
+
+        validated_data['is_default'] = role in [
+            'Super Admin',
+            'Admin'
+        ]
+
+        return super().create(validated_data)
 
     def to_representation(self, instance):
 
@@ -3148,7 +3219,18 @@ class ProjectPercentageSerializer(serializers.ModelSerializer):
         )
 
 #44 ProjectSubTaskSerializer
+
 class ProjectSubTaskSerializer(serializers.ModelSerializer):
+
+    action = serializers.CharField(
+        required=False,
+        write_only=True,
+        error_messages={
+            'invalid': 'Action must be a valid string.',
+            'blank': 'Action cannot be blank.',
+            'null': 'Action cannot be null.'
+        }
+    )
 
     task_id = serializers.PrimaryKeyRelatedField(
         source='task',
@@ -3243,6 +3325,7 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
         fields = [
             'id',
+            'action',
             'sub_task_title',
             'task',
             'task_id',
@@ -3276,7 +3359,17 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
             'id': obj.task.id,
             'task_title': obj.task.task_title,
             'project_id': obj.task.project_id,
-            'project_title': obj.task.project.project_title
+            'project_title': obj.task.project.project_title,
+            'team_leader': [
+                {
+                    'id': leader.id,
+                    'username': leader.username,
+                    'first_name': leader.first_name,
+                    'last_name': leader.last_name,
+                    'email': leader.email
+                }
+                for leader in obj.task.team_leader.all()
+            ]
         }
 
     def get_comment(self, obj):
@@ -3289,7 +3382,6 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
             'comment': obj.comment.comment,
             'user_id': obj.comment.user_id
         }
-
 
     def to_representation(self, instance):
 
@@ -3351,6 +3443,20 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
 
+        action = attrs.get('action')
+
+        if action is not None:
+            action = action.strip().lower()
+
+            if action != 'delete':
+                raise serializers.ValidationError({
+                    'action': 'Invalid action. Only delete is allowed.'
+                })
+
+            attrs['action'] = action
+
+            return attrs
+
         request = self.context.get('request')
 
         task = attrs.get(
@@ -3379,15 +3485,10 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
             profile = getattr(user, 'profile', None)
             role = profile.name if profile else ''
 
-            # Only authorized roles can create SubTasks
-            if self.instance is None and role not in [
-                'Super Admin',
-                'Admin',
-                'Manager',
-                'Team Leader'
-            ]:
+            # Only Team Leader can create SubTasks
+            if self.instance is None and role != 'Team Leader':
                 raise serializers.ValidationError({
-                    'task_id': 'You do not have permission to create SubTasks.'
+                    'task_id': 'Only Team Leaders can create SubTasks.'
                 })
 
             if task:
@@ -3420,6 +3521,7 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                             )
                         })
 
+                # Team Leader can access only mapped projects
                 elif role == 'Team Leader':
 
                     is_mapped = ProjectMapping.objects.filter(
@@ -3443,18 +3545,47 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                             'task_id': 'Developers cannot create SubTasks.'
                         })
 
+            # Check Developer assignment
             if task and developer:
 
-                is_developer_assigned = ProjectMapping.objects.filter(
-                    project_id=task.project_id,
-                    developers=developer
-                ).exists()
+                mapping = ProjectMapping.objects.filter(
+                    project_id=task.project_id
+                ).first()
+
+                is_developer_assigned = False
+
+                if mapping and role == 'Team Leader':
+
+                    assignments = mapping.developer_assignments or {}
+
+                    assigned_developer_ids = assignments.get(
+                        str(user.id),
+                        []
+                    )
+
+                    assigned_developer_ids = [
+                        int(developer_id)
+                        for developer_id in assigned_developer_ids
+                    ]
+
+                    is_developer_assigned = (
+                        developer.id in assigned_developer_ids
+                    )
+
+                elif mapping:
+
+                    is_developer_assigned = mapping.developers.filter(
+                        id=developer.id
+                    ).exists()
 
                 if not is_developer_assigned:
                     raise serializers.ValidationError({
                         'developer': (
-                            'Developer is not assigned to this project.'
+                            'Developer is not assigned to you in this project.'
+                            if role == 'Team Leader'
+                            else 'Developer is not assigned to this project.'
                         )
                     })
 
         return attrs
+

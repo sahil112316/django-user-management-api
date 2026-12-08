@@ -1,0 +1,2074 @@
+[
+{
+  "model": "users.projecttask",
+  "pk": 1,
+  "fields": {
+    "created_by": 8,
+    "modified_by": 14,
+    "created_at": "2026-11-05T05:27:39.919Z",
+    "updated_at": "2026-11-26T16:06:34.946Z",
+    "task_title": "Create Login API",
+    "project": 5,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-15",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      20
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 2,
+  "fields": {
+    "created_by": 8,
+    "modified_by": 8,
+    "created_at": "2026-11-05T06:03:11.214Z",
+    "updated_at": "2026-11-05T06:03:11.215Z",
+    "task_title": "Create Dashboard API",
+    "project": 5,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 3,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-05T07:29:30.671Z",
+    "updated_at": "2026-11-05T07:29:30.672Z",
+    "task_title": "Create Registration API",
+    "project": 14,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-15",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 4,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-05T07:34:51.929Z",
+    "updated_at": "2026-11-05T07:34:51.929Z",
+    "task_title": "Create Foeget API",
+    "project": 15,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-15",
+    "task_status": "Pending",
+    "developers": [
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 5,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-05T07:47:46.642Z",
+    "updated_at": "2026-11-05T07:47:46.643Z",
+    "task_title": "Test Both Developer Team Leader",
+    "project": 4,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 6,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-05T11:26:25.966Z",
+    "updated_at": "2026-11-05T11:26:25.968Z",
+    "task_title": "Test Both Developer Team",
+    "project": 16,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 7,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-05T11:28:11.099Z",
+    "updated_at": "2026-11-05T11:28:11.099Z",
+    "task_title": "Test Both Developer",
+    "project": 15,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 8,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-05T11:31:40.114Z",
+    "updated_at": "2026-11-05T11:31:40.114Z",
+    "task_title": "Developer",
+    "project": 15,
+    "start_date": "2026-11-05",
+    "completion_date": null,
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 9,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-08T04:10:01.633Z",
+    "updated_at": "2026-11-08T04:10:01.634Z",
+    "task_title": "AI ML Development",
+    "project": 22,
+    "start_date": "2026-11-08",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 10,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-08T04:20:06.881Z",
+    "updated_at": "2026-11-08T04:20:06.882Z",
+    "task_title": "java react",
+    "project": 23,
+    "start_date": "2026-11-08",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 11,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-09T04:50:58.565Z",
+    "updated_at": "2026-11-09T04:50:58.578Z",
+    "task_title": "computer",
+    "project": 23,
+    "start_date": "2026-11-09",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6,
+      10
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 12,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-09T08:49:11.027Z",
+    "updated_at": "2026-11-09T08:49:11.028Z",
+    "task_title": "Invalid Developer Test",
+    "project": 23,
+    "start_date": "2026-11-09",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 13,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-10T12:48:51.510Z",
+    "updated_at": "2026-11-10T12:48:51.510Z",
+    "task_title": "Invalid Developer",
+    "project": 11,
+    "start_date": "2026-11-10",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 14,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-10T20:32:11.194Z",
+    "updated_at": "2026-11-10T20:32:11.194Z",
+    "task_title": "Invalidd Developer",
+    "project": 11,
+    "start_date": "2026-11-11",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 15,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-17T15:59:12.132Z",
+    "updated_at": "2026-11-17T15:59:12.132Z",
+    "task_title": "Invalidd Develgeoper",
+    "project": 11,
+    "start_date": "2026-11-17",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 16,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 43,
+    "created_at": "2026-11-18T10:59:49.446Z",
+    "updated_at": "2026-11-21T11:42:22.433Z",
+    "task_title": "Testing Task",
+    "project": 47,
+    "start_date": "2026-11-18",
+    "completion_date": null,
+    "deadline_date": "2026-12-10",
+    "task_status": "Pending",
+    "developers": [],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 17,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-18T11:01:03.315Z",
+    "updated_at": "2026-11-18T11:07:27.720Z",
+    "task_title": "Testing Task 2",
+    "project": 47,
+    "start_date": "2026-11-18",
+    "completion_date": null,
+    "deadline_date": "2026-12-10",
+    "task_status": "Pending",
+    "developers": [],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 18,
+  "fields": {
+    "created_by": 43,
+    "modified_by": 43,
+    "created_at": "2026-11-19T07:26:25.768Z",
+    "updated_at": "2026-11-19T07:26:25.768Z",
+    "task_title": "Invawefwelidd Develgeoper",
+    "project": 36,
+    "start_date": "2026-11-19",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 19,
+  "fields": {
+    "created_by": 43,
+    "modified_by": 43,
+    "created_at": "2026-11-19T07:27:02.945Z",
+    "updated_at": "2026-11-19T07:27:02.945Z",
+    "task_title": "Invawt4t4aefwelidd Develgeoper",
+    "project": 36,
+    "start_date": "2026-11-19",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 20,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-19T09:51:30.751Z",
+    "updated_at": "2026-11-19T09:51:30.751Z",
+    "task_title": "Develgeoper",
+    "project": 54,
+    "start_date": "2026-11-19",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 21,
+  "fields": {
+    "created_by": 14,
+    "modified_by": 14,
+    "created_at": "2026-11-20T07:13:37.624Z",
+    "updated_at": "2026-11-20T07:13:37.624Z",
+    "task_title": "Develgefeeqoper",
+    "project": 57,
+    "start_date": "2026-11-20",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 22,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-20T07:17:49.159Z",
+    "updated_at": "2026-11-20T07:17:49.159Z",
+    "task_title": "Develg4wegfeeqoper",
+    "project": 57,
+    "start_date": "2026-11-20",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 23,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-20T16:04:33.633Z",
+    "updated_at": "2026-11-20T16:04:33.633Z",
+    "task_title": "Develge4wegfeeqoper",
+    "project": 57,
+    "start_date": "2026-11-20",
+    "completion_date": "2027-01-05",
+    "deadline_date": "2026-11-20",
+    "task_status": "Pending",
+    "developers": [
+      6
+    ],
+    "team_leader": [
+      10
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 24,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-22T04:43:28.234Z",
+    "updated_at": "2026-11-22T04:43:28.234Z",
+    "task_title": "Task Without Project Test",
+    "project": 1,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-20",
+    "task_status": "Pending",
+    "developers": [],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 25,
+  "fields": {
+    "created_by": 51,
+    "modified_by": null,
+    "created_at": "2026-11-22T12:20:27.850Z",
+    "updated_at": "2026-11-22T12:20:27.850Z",
+    "task_title": "Task Without Project Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-20",
+    "task_status": "Pending",
+    "developers": [],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 26,
+  "fields": {
+    "created_by": 51,
+    "modified_by": 51,
+    "created_at": "2026-11-22T12:31:20.810Z",
+    "updated_at": "2026-11-22T12:50:38.760Z",
+    "task_title": "Updated By Team Leader Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-20",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 27,
+  "fields": {
+    "created_by": 12,
+    "modified_by": null,
+    "created_at": "2026-11-22T12:33:11.351Z",
+    "updated_at": "2026-11-22T12:33:11.351Z",
+    "task_title": "Task Withfout Projewqct Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-20",
+    "task_status": "Pending",
+    "developers": [],
+    "team_leader": [
+      51
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 28,
+  "fields": {
+    "created_by": 12,
+    "modified_by": null,
+    "created_at": "2026-11-22T12:33:18.458Z",
+    "updated_at": "2026-11-22T12:33:18.458Z",
+    "task_title": "Task Withffout Projewqct Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-20",
+    "task_status": "Pending",
+    "developers": [],
+    "team_leader": [
+      51
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 29,
+  "fields": {
+    "created_by": 12,
+    "modified_by": null,
+    "created_at": "2026-11-22T12:33:49.907Z",
+    "updated_at": "2026-11-22T12:33:49.907Z",
+    "task_title": "Task Wiwehout Projewqct Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-20",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      51
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 30,
+  "fields": {
+    "created_by": 16,
+    "modified_by": null,
+    "created_at": "2026-11-22T12:35:17.077Z",
+    "updated_at": "2026-11-22T12:35:17.077Z",
+    "task_title": "Admin Assignment Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-25",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      51
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 31,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-22T12:36:08.410Z",
+    "updated_at": "2026-11-22T12:36:08.410Z",
+    "task_title": "Super Admin Assignment Test",
+    "project": 69,
+    "start_date": "2026-11-22",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      51
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 32,
+  "fields": {
+    "created_by": 16,
+    "modified_by": null,
+    "created_at": "2026-11-26T06:00:07.527Z",
+    "updated_at": "2026-11-26T06:00:07.527Z",
+    "task_title": "Super Adm,miHn Assignment Test",
+    "project": 4,
+    "start_date": "2026-11-26",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      19
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 33,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-26T09:11:50.393Z",
+    "updated_at": "2026-11-26T09:11:50.393Z",
+    "task_title": "Supper Adm,miHn Assignment Test",
+    "project": 4,
+    "start_date": "2026-11-26",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      19
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 34,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-26T09:16:41.523Z",
+    "updated_at": "2026-11-26T09:16:41.523Z",
+    "task_title": "Suppper Adm,miHn Assignment Test",
+    "project": 4,
+    "start_date": "2026-11-26",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      19
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 35,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-11-26T09:19:51.225Z",
+    "updated_at": "2026-11-26T09:19:51.225Z",
+    "task_title": "Suzppper Adm,miHn Assignment Test",
+    "project": 4,
+    "start_date": "2026-11-26",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 36,
+  "fields": {
+    "created_by": 10,
+    "modified_by": null,
+    "created_at": "2026-11-28T05:36:01.172Z",
+    "updated_at": "2026-11-28T05:36:01.172Z",
+    "task_title": "Supppper Adm,miHn Assignment Test",
+    "project": 4,
+    "start_date": "2026-11-28",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": [
+      51
+    ]
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 37,
+  "fields": {
+    "created_by": 10,
+    "modified_by": null,
+    "created_at": "2026-11-28T05:46:52.123Z",
+    "updated_at": "2026-11-28T05:46:52.124Z",
+    "task_title": "Suppwwwpper Adm,miHn Assignment Test",
+    "project": 80,
+    "start_date": "2026-11-28",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      20
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 38,
+  "fields": {
+    "created_by": 67,
+    "modified_by": 14,
+    "created_at": "2026-11-28T19:46:13.134Z",
+    "updated_at": "2026-12-01T15:39:55.131Z",
+    "task_title": "Suppfrpper Adm,miHn Assignment Test",
+    "project": 89,
+    "start_date": "2026-11-29",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      6,
+      20
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 39,
+  "fields": {
+    "created_by": 67,
+    "modified_by": null,
+    "created_at": "2026-11-28T19:53:46.240Z",
+    "updated_at": "2026-11-28T19:53:46.240Z",
+    "task_title": "Suppfrpperf Adm,miHn Assignment Test",
+    "project": 89,
+    "start_date": "2026-11-29",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      68
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 40,
+  "fields": {
+    "created_by": 69,
+    "modified_by": null,
+    "created_at": "2026-11-29T11:29:36.548Z",
+    "updated_at": "2026-11-29T11:29:36.549Z",
+    "task_title": "Suppfrppesrf Adm,miHn Assignment Test",
+    "project": 90,
+    "start_date": "2026-11-29",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      68
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 41,
+  "fields": {
+    "created_by": 66,
+    "modified_by": null,
+    "created_at": "2026-11-29T11:33:25.860Z",
+    "updated_at": "2026-11-29T11:33:25.860Z",
+    "task_title": "Suppfrpapesrf Adm,miHn Assignment Test",
+    "project": 90,
+    "start_date": "2026-11-29",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      68
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 42,
+  "fields": {
+    "created_by": 11,
+    "modified_by": null,
+    "created_at": "2026-11-30T05:19:04.203Z",
+    "updated_at": "2026-11-30T05:19:04.204Z",
+    "task_title": "Suppfrp  QE2apesrf Adm,miHn Assignment Test",
+    "project": 94,
+    "start_date": "2026-11-30",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      68
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 43,
+  "fields": {
+    "created_by": 70,
+    "modified_by": null,
+    "created_at": "2026-12-01T10:28:09.157Z",
+    "updated_at": "2026-12-01T10:28:09.157Z",
+    "task_title": "Suppfrp  QE2apewwffrf Adm,miHn Assignment Test",
+    "project": 94,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      68
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 44,
+  "fields": {
+    "created_by": 69,
+    "modified_by": null,
+    "created_at": "2026-12-01T14:13:58.762Z",
+    "updated_at": "2026-12-01T14:13:58.762Z",
+    "task_title": "Suppfrp  QE2apewwffrf Adm,miHn Assignment Test",
+    "project": 102,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      53
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 45,
+  "fields": {
+    "created_by": 69,
+    "modified_by": null,
+    "created_at": "2026-12-01T14:14:57.982Z",
+    "updated_at": "2026-12-01T14:14:57.982Z",
+    "task_title": "Suppfrp  QE2apewwffrf Adm,DD Assignment Test",
+    "project": 102,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      53
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 46,
+  "fields": {
+    "created_by": 69,
+    "modified_by": null,
+    "created_at": "2026-12-01T14:15:48.785Z",
+    "updated_at": "2026-12-01T14:15:48.786Z",
+    "task_title": "SuppfEFWEFrp  QE2apewwffrf Adm,DD Assignment Test",
+    "project": 102,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      53
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 47,
+  "fields": {
+    "created_by": 69,
+    "modified_by": null,
+    "created_at": "2026-12-01T14:18:23.135Z",
+    "updated_at": "2026-12-01T14:18:23.135Z",
+    "task_title": "SuppfEFWEFrp  QE2apewwffrf ATdm,DD Assignment Test",
+    "project": 103,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      53
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 48,
+  "fields": {
+    "created_by": 14,
+    "modified_by": null,
+    "created_at": "2026-12-01T14:44:06.883Z",
+    "updated_at": "2026-12-01T14:44:06.883Z",
+    "task_title": "SuppfEFWEFrp  QE2apewwffrf wATdm,DD Assignment Test",
+    "project": 103,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending",
+    "developers": [
+      53
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 49,
+  "fields": {
+    "created_by": 69,
+    "modified_by": null,
+    "created_at": "2026-12-01T17:38:26.546Z",
+    "updated_at": "2026-12-01T17:38:26.546Z",
+    "task_title": "Testing Bank Account assigned_manager",
+    "project": 104,
+    "start_date": "2026-12-01",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      53
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 50,
+  "fields": {
+    "created_by": 10,
+    "modified_by": null,
+    "created_at": "2026-12-04T07:37:22.650Z",
+    "updated_at": "2026-12-04T07:37:22.650Z",
+    "task_title": "Testing fgBank Account assigned_manager",
+    "project": 110,
+    "start_date": "2026-12-04",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      6
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 51,
+  "fields": {
+    "created_by": 10,
+    "modified_by": null,
+    "created_at": "2026-12-04T07:37:34.017Z",
+    "updated_at": "2026-12-04T07:37:34.017Z",
+    "task_title": "Testing fgBank Account assqfefigned_manager",
+    "project": 110,
+    "start_date": "2026-12-04",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      6
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 52,
+  "fields": {
+    "created_by": 10,
+    "modified_by": null,
+    "created_at": "2026-12-05T12:23:37.521Z",
+    "updated_at": "2026-12-05T12:23:37.521Z",
+    "task_title": "Testing fgBank Account assqfefigned_manager  wd",
+    "project": 116,
+    "start_date": "2026-12-05",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      6
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 53,
+  "fields": {
+    "created_by": 10,
+    "modified_by": null,
+    "created_at": "2026-12-05T12:23:56.511Z",
+    "updated_at": "2026-12-05T12:23:56.511Z",
+    "task_title": "Testing fgBank Account assqfefigned_manager  wds",
+    "project": 116,
+    "start_date": "2026-12-05",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      6
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 56,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-06T12:24:54.860Z",
+    "updated_at": "2026-12-06T12:24:54.860Z",
+    "task_title": "Testing Developer",
+    "project": 117,
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      81
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 57,
+  "fields": {
+    "created_by": 80,
+    "modified_by": null,
+    "created_at": "2026-12-06T13:01:11.915Z",
+    "updated_at": "2026-12-06T13:01:11.915Z",
+    "task_title": "Testing Developer 1",
+    "project": 117,
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      81
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 58,
+  "fields": {
+    "created_by": 80,
+    "modified_by": null,
+    "created_at": "2026-12-06T13:05:25.645Z",
+    "updated_at": "2026-12-06T13:05:25.645Z",
+    "task_title": "Testing Developer 2",
+    "project": 117,
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      82
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 59,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-07T06:40:49.263Z",
+    "updated_at": "2026-12-07T06:40:49.263Z",
+    "task_title": "Testing Developer 5",
+    "project": 117,
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      82
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 60,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-07T06:41:18.656Z",
+    "updated_at": "2026-12-07T06:41:18.656Z",
+    "task_title": "Testing Developer 6",
+    "project": 117,
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      82
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 61,
+  "fields": {
+    "created_by": 80,
+    "modified_by": null,
+    "created_at": "2026-12-07T06:46:49.837Z",
+    "updated_at": "2026-12-07T06:46:49.837Z",
+    "task_title": "Testing Developer 7",
+    "project": 117,
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      82
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 62,
+  "fields": {
+    "created_by": 80,
+    "modified_by": null,
+    "created_at": "2026-12-07T06:47:44.408Z",
+    "updated_at": "2026-12-07T06:47:44.408Z",
+    "task_title": "Testing Developer 8",
+    "project": 117,
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      81
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projecttask",
+  "pk": 63,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-07T07:43:22.737Z",
+    "updated_at": "2026-12-07T07:43:22.738Z",
+    "task_title": "Testing Developer 9",
+    "project": 117,
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "completed",
+    "developers": [
+      81
+    ],
+    "team_leader": []
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 1,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-06T07:17:14.608Z",
+    "updated_at": "2026-12-06T07:17:14.608Z",
+    "task": 12,
+    "developer": 6,
+    "comment": null,
+    "sub_task_title": "Create Login API",
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-15",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 2,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-06T07:25:00.695Z",
+    "updated_at": "2026-12-06T07:25:00.695Z",
+    "task": 12,
+    "developer": 6,
+    "comment": null,
+    "sub_task_title": "Create Login API",
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-15",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 3,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-06T13:17:24.497Z",
+    "updated_at": "2026-12-06T13:17:24.497Z",
+    "task": 56,
+    "developer": 81,
+    "comment": null,
+    "sub_task_title": "Create Login API",
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-26",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 4,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-06T13:17:59.700Z",
+    "updated_at": "2026-12-06T13:17:59.700Z",
+    "task": 56,
+    "developer": 82,
+    "comment": null,
+    "sub_task_title": "Testing SubTask By Team Leader 80",
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-27",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 5,
+  "fields": {
+    "created_by": 79,
+    "modified_by": 79,
+    "created_at": "2026-12-06T13:55:03.211Z",
+    "updated_at": "2026-12-06T13:57:31.538Z",
+    "task": 56,
+    "developer": 82,
+    "comment": null,
+    "sub_task_title": "PUT Testing SubTask",
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-30",
+    "task_status": "In Progress"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 7,
+  "fields": {
+    "created_by": 78,
+    "modified_by": null,
+    "created_at": "2026-12-06T14:06:56.335Z",
+    "updated_at": "2026-12-06T14:06:56.335Z",
+    "task": 56,
+    "developer": 81,
+    "comment": null,
+    "sub_task_title": "Manager Permission Test",
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-30",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 8,
+  "fields": {
+    "created_by": 80,
+    "modified_by": 80,
+    "created_at": "2026-12-06T14:11:20.689Z",
+    "updated_at": "2026-12-06T14:25:12.872Z",
+    "task": 56,
+    "developer": 81,
+    "comment": null,
+    "sub_task_title": "TL80 Permission Test",
+    "start_date": "2026-12-06",
+    "completion_date": null,
+    "deadline_date": "2026-12-30",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 9,
+  "fields": {
+    "created_by": 9,
+    "modified_by": null,
+    "created_at": "2026-12-07T04:25:05.762Z",
+    "updated_at": "2026-12-07T04:25:05.762Z",
+    "task": 56,
+    "developer": 81,
+    "comment": 27,
+    "sub_task_title": "TL80 Permission Test",
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-30",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 10,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-07T09:23:06.947Z",
+    "updated_at": "2026-12-07T09:23:06.947Z",
+    "task": 63,
+    "developer": 82,
+    "comment": null,
+    "sub_task_title": "TL80 Permission Test",
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-30",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.projectsubtask",
+  "pk": 11,
+  "fields": {
+    "created_by": 79,
+    "modified_by": null,
+    "created_at": "2026-12-07T09:28:23.946Z",
+    "updated_at": "2026-12-07T09:28:23.946Z",
+    "task": 63,
+    "developer": 81,
+    "comment": null,
+    "sub_task_title": "TL80 Permission TestS",
+    "start_date": "2026-12-07",
+    "completion_date": null,
+    "deadline_date": "2026-12-30",
+    "task_status": "Pending"
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 1,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-05T05:36:49.894Z",
+    "updated_at": "2026-11-05T05:36:49.895Z",
+    "task": 1,
+    "user": 8,
+    "comment": "Login API development has started."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 2,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-05T05:50:47.820Z",
+    "updated_at": "2026-11-05T05:50:47.821Z",
+    "task": 1,
+    "user": 8,
+    "comment": "Login API development is in progress. Working on user authentication and JWT token generation."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 3,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-05T11:33:28.553Z",
+    "updated_at": "2026-11-05T11:33:28.554Z",
+    "task": 8,
+    "user": 14,
+    "comment": "Login API development is in progress. Working on user authentication and JWT token generation."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 4,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-05T11:34:37.658Z",
+    "updated_at": "2026-11-05T11:34:37.659Z",
+    "task": 8,
+    "user": 14,
+    "comment": "User registration API has been completed. Currently testing input validation, password hashing, and JWT authentication to ensure secure user access."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 5,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-05T11:34:46.513Z",
+    "updated_at": "2026-11-05T11:34:46.513Z",
+    "task": 8,
+    "user": 14,
+    "comment": "Implemented user profile management and API validation. Working on testing authentication flow and handling invalid login credentials."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 6,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-05T11:36:40.092Z",
+    "updated_at": "2026-11-05T11:36:40.093Z",
+    "task": 8,
+    "user": 14,
+    "comment": "Implemented user profile management and API validation. Working on testing authentication flow and handling invalid login credentials."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 7,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-06T05:37:41.254Z",
+    "updated_at": "2026-11-06T05:37:41.255Z",
+    "task": 6,
+    "user": 14,
+    "comment": "Implemented user profile management and API validation. Working on testing authentication flow and handling invalid login credentials."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 8,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-06T05:37:56.179Z",
+    "updated_at": "2026-11-06T05:37:56.179Z",
+    "task": 6,
+    "user": 14,
+    "comment": "Implemented user profile management and API validation. Working on wdiowhdouidq ddiqhdndnlw  authentication flow and handling invalid login credentials."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 9,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-06T05:38:58.838Z",
+    "updated_at": "2026-11-06T05:38:58.838Z",
+    "task": 6,
+    "user": 14,
+    "comment": "Implemented user profile managemwjdhowufuwhd2ioedhwoiedhqoiedhoiedhwiodhwioh2woidwhuodqwheduoqwhduhduiwqhediuqhdquwhduqwdhuwqedhwqoudhwuodhent and API validation. Working on wdiowhdouidq ddiqhdndnlw  authentication flow and handling invalid login credentials."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 10,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-08T04:21:27.557Z",
+    "updated_at": "2026-11-08T04:21:27.557Z",
+    "task": 10,
+    "user": 14,
+    "comment": "Started working on Java React development. Currently implementing frontend components and backend API integration."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 11,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-08T04:22:15.265Z",
+    "updated_at": "2026-11-08T04:22:15.265Z",
+    "task": 10,
+    "user": 14,
+    "comment": "Frontend components have been developed successfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 12,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-09T18:17:05.200Z",
+    "updated_at": "2026-11-09T18:17:05.211Z",
+    "task": 10,
+    "user": 14,
+    "comment": "components have been developed successfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 13,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-10T20:35:51.744Z",
+    "updated_at": "2026-11-10T20:35:51.744Z",
+    "task": 14,
+    "user": 14,
+    "comment": "components have been developed successfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 14,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T10:01:15.761Z",
+    "updated_at": "2026-11-19T10:01:15.761Z",
+    "task": 20,
+    "user": 14,
+    "comment": "components have been developed successfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 15,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T10:02:07.279Z",
+    "updated_at": "2026-11-19T10:02:07.279Z",
+    "task": 20,
+    "user": 14,
+    "comment": "components have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 16,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T10:02:16.414Z",
+    "updated_at": "2026-11-19T10:02:16.414Z",
+    "task": 20,
+    "user": 14,
+    "comment": "components have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 17,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T10:02:27.959Z",
+    "updated_at": "2026-11-19T10:02:27.959Z",
+    "task": 20,
+    "user": 14,
+    "comment": "components have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 18,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T10:02:31.640Z",
+    "updated_at": "2026-11-19T10:02:31.640Z",
+    "task": 20,
+    "user": 14,
+    "comment": "components have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 19,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T10:10:10.530Z",
+    "updated_at": "2026-11-19T10:10:10.530Z",
+    "task": 20,
+    "user": 14,
+    "comment": "componer3ou3heoq3whdqnts have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 20,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-19T11:43:45.397Z",
+    "updated_at": "2026-11-19T11:43:45.397Z",
+    "task": 20,
+    "user": 20,
+    "comment": "componentssssss have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 21,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-20T04:08:22.755Z",
+    "updated_at": "2026-11-20T04:08:22.755Z",
+    "task": 16,
+    "user": 43,
+    "comment": "componentssssss have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 22,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-22T04:33:33.829Z",
+    "updated_at": "2026-11-22T04:33:33.830Z",
+    "task": 1,
+    "user": 13,
+    "comment": "Testing comment from client"
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 23,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-22T04:38:59.104Z",
+    "updated_at": "2026-11-22T04:38:59.104Z",
+    "task": 4,
+    "user": 20,
+    "comment": "Testing comment from client"
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 24,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-22T05:00:03.827Z",
+    "updated_at": "2026-11-22T05:00:03.827Z",
+    "task": 16,
+    "user": 14,
+    "comment": "componentssssss have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 25,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-22T05:00:28.362Z",
+    "updated_at": "2026-11-22T05:00:28.362Z",
+    "task": 16,
+    "user": 14,
+    "comment": "componentssssss have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Java React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 26,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-11-26T09:05:53.773Z",
+    "updated_at": "2026-11-26T09:05:53.773Z",
+    "task": 16,
+    "user": 14,
+    "comment": "componentssssss have been developed sucr3orh3qocessfully. Now working on API integration, database connectivity, and testing the complete Javxa React application."
+  }
+},
+{
+  "model": "users.taskcomment",
+  "pk": 27,
+  "fields": {
+    "created_by": null,
+    "modified_by": null,
+    "created_at": "2026-12-07T04:23:46.098Z",
+    "updated_at": "2026-12-07T04:23:46.098Z",
+    "task": 56,
+    "user": 9,
+    "comment": "Working on Task 56. SubTask comment testing."
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 30,
+  "fields": {
+    "project": 2,
+    "task": null,
+    "attachment": "project_attachments/heavy-bike-harley-davidson-harley-davidson-modified-wallpaper-previe_7wALNed.jpg",
+    "uploaded_by": 2,
+    "uploaded_at": "2026-11-02T15:19:43.261Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 31,
+  "fields": {
+    "project": 2,
+    "task": null,
+    "attachment": "project_attachments/heavy-bike-harley-davidson-harley-davidson-modified-wallpaper-previe_4op3rGf.jpg",
+    "uploaded_by": 2,
+    "uploaded_at": "2026-11-02T15:23:05.619Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 32,
+  "fields": {
+    "project": 2,
+    "task": null,
+    "attachment": "project_attachments/mustang-gtd-k-i-t-t-9g-1920x1080_JpYncSJ.jpg",
+    "uploaded_by": 2,
+    "uploaded_at": "2026-11-02T15:23:05.642Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 41,
+  "fields": {
+    "project": 7,
+    "task": null,
+    "attachment": "project_attachments/heavy-bike-harley-davidson-harley-davidson-modified-wallpaper-previe_nuptgYM.jpg",
+    "uploaded_by": 8,
+    "uploaded_at": "2026-11-03T10:25:05.246Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 42,
+  "fields": {
+    "project": 7,
+    "task": null,
+    "attachment": "project_attachments/sahil_resume_.jpeg",
+    "uploaded_by": 8,
+    "uploaded_at": "2026-11-03T10:25:05.268Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 43,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/mustang-gtd-k-i-t-t-9g-1920x1080_RLxmzUV.jpg",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-09T18:18:28.740Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 44,
+  "fields": {
+    "project": 57,
+    "task": null,
+    "attachment": "project_attachments/heavy-bike-harley-davidson-harley-davidson-modified-wallpaper-previe_oofGxLE.jpg",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-20T07:12:25.585Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 45,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/Python_Programming_7wz7E1G.pdf",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T09:27:41.678Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 46,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/Python_Programming_FaTWNq0.pdf",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T09:27:49.926Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 47,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/Python_Programming_llogzSq.pdf",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T09:29:36.168Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 48,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/Sahil_Kumar_Python__1_R1rfXKE.pdf",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T09:29:36.184Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 49,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/mustang-gtd-k-i-t-t-9g-1920x1080_9DleCLm.jpg",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T09:29:36.197Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 50,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/sahil_resume__xqscgj7.jpeg",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T09:29:36.209Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 51,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/2026-ford-mustang-rtr-ue-1920x1080.jpg",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T10:54:22.602Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 52,
+  "fields": {
+    "project": 1,
+    "task": null,
+    "attachment": "project_attachments/DSC_2691.JPG",
+    "uploaded_by": 14,
+    "uploaded_at": "2026-11-26T10:55:22.245Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 53,
+  "fields": {
+    "project": null,
+    "task": 39,
+    "attachment": "project_attachments/heavy-bike-harley-davidson-harley-davidson-modified-wallpaper-previe_8IEXRFs.jpg",
+    "uploaded_by": 68,
+    "uploaded_at": "2026-12-01T07:49:07.063Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 54,
+  "fields": {
+    "project": null,
+    "task": 39,
+    "attachment": "project_attachments/heavy-bike-harley-davidson-harley-davidson-modified-wallpaper-previe_FrvpY7T.jpg",
+    "uploaded_by": 68,
+    "uploaded_at": "2026-12-01T07:49:58.142Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 55,
+  "fields": {
+    "project": null,
+    "task": 39,
+    "attachment": "project_attachments/Python_Programming_smjxthv.pdf",
+    "uploaded_by": 68,
+    "uploaded_at": "2026-12-01T07:49:58.151Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 56,
+  "fields": {
+    "project": 90,
+    "task": 40,
+    "attachment": "project_attachments/mustang-gtd-k-i-t-t-9g-1920x1080_m7Shbxz.jpg",
+    "uploaded_by": 68,
+    "uploaded_at": "2026-12-01T10:00:31.317Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 57,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/_DSC6097.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:23:42.738Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 58,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/DSC_2314.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:27:52.886Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 59,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/DSC_2314_a6GIjXZ.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:28:12.763Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 60,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/DSC_2314_CVAE254.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:28:59.860Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 61,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/DSC_2314_WsrCnye.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:29:07.457Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 62,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/DSC_2314_Kntn2Ac.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:33:42.771Z"
+  }
+},
+{
+  "model": "users.projectattachment",
+  "pk": 63,
+  "fields": {
+    "project": 103,
+    "task": 47,
+    "attachment": "project_attachments/DSC_2314_EOCbccP.JPG",
+    "uploaded_by": 53,
+    "uploaded_at": "2026-12-01T14:33:49.089Z"
+  }
+}
+]

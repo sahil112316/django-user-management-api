@@ -3,7 +3,9 @@ import secrets
 
 from django.core.mail import send_mail
 from django.utils import timezone
+from django.db import transaction
 from django.shortcuts import get_object_or_404
+
 
 from django.db.models import Count, Q
 from django.utils.dateparse import parse_date
@@ -1080,18 +1082,7 @@ class ProjectListCreateAPIView(APIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
     serializer_class = ProjectSerializer
 
-    def format_project_mapping_data(self, project_objects, serialized_projects):
-        formatted_data = []
 
-        for project, project_data in zip(project_objects, serialized_projects):
-            mapping = next(iter(project.project_mappings.all()), None)
-
-            formatted_data.append({
-                'mapping_id': mapping.id if mapping else None,
-                'project': project_data
-            })
-
-        return formatted_data
 
     def get(self, request):
 
@@ -1455,10 +1446,6 @@ class ProjectListCreateAPIView(APIView):
             for project in project_data:
                 project.pop('assigned_by', None)
 
-            project_data = self.format_project_mapping_data(
-                projects,
-                project_data
-            )
 
             return Response(
                 {
@@ -1481,11 +1468,7 @@ class ProjectListCreateAPIView(APIView):
             context={'request': request}
         )
 
-        project_data = self.format_project_mapping_data(
-            paginated_projects,
-            serializer.data
-        )
-
+        project_data = serializer.data
         return paginator.get_paginated_response(project_data)
 
     def post(self, request):
@@ -2231,7 +2214,9 @@ class ProjectTaskListCreateAPIView(APIView):
 
     def get(self, request):
 
-        tasks = ProjectTask.objects.select_related(
+        tasks = ProjectTask.objects.filter(
+            is_deleted=False
+        ).select_related(
             'project', 'created_by', 'modified_by'
         ).prefetch_related(
             'developers',
@@ -2333,16 +2318,14 @@ class ProjectTaskListCreateAPIView(APIView):
 
         if not tasks.exists():
             return Response(
-                
                 {
                     'message': 'No tasks found.'
-                    },
-                    
-                    status=status.HTTP_200_OK
+                },
+                status=status.HTTP_200_OK
             )
-        
+
         paginator = ClientPagination()
-        
+
         paginated_tasks = paginator.paginate_queryset(tasks, request)
 
         serializer = ProjectTaskSerializer(
@@ -2409,7 +2392,142 @@ class ProjectTaskListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
+    # PUT - Full Update / Soft Delete Task
+    def put(self, request, pk):
+
+        user = request.user
+        role = user.profile.name if user.profile else ''
+
+        allowed_roles = [
+            'Super Admin',
+            'Admin',
+            'Manager',
+            'Team Leader'
+        ]
+
+        if role not in allowed_roles:
+            return Response(
+                {
+                    'error': 'You do not have permission to update this Task.'
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        task = ProjectTask.objects.filter(
+            id=pk,
+            is_deleted=False
+        ).select_related(
+            'project',
+            'created_by',
+            'modified_by'
+        ).first()
+
+        if not task:
+            return Response(
+                {'message': 'Task does not exist.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Existing role-based access
+        if role == 'Admin':
+
+            if (
+                task.created_by
+                and task.created_by.profile
+                and task.created_by.profile.name.strip().lower() == 'super admin'
+            ):
+                return Response(
+                    {
+                        'error': 'You do not have permission to update this Task.'
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        elif role == 'Manager':
+
+            if task.project.assigned_manager_id != user.id:
+                return Response(
+                    {
+                        'error': 'You can update tasks only in your assigned projects.'
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        elif role == 'Team Leader':
+
+            if (
+                not task.team_leader.filter(id=user.id).exists()
+                and task.created_by_id != user.id
+            ):
+                return Response(
+                    {
+                        'error': 'You do not have permission to update this Task.'
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        # Validate request payload
+        serializer = self.serializer_class(
+            task,
+            data=request.data,
+            partial=request.data.get('action') == 'delete',
+            context={'request': request}
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        # Soft Delete Task and its SubTasks
+        if serializer.validated_data.get('action') == 'delete':
+
+            with transaction.atomic():
+
+                task.is_deleted = True
+                task.modified_by = user
+
+                task.save(
+                    update_fields=[
+                        'is_deleted',
+                        'modified_by',
+                        'updated_at'
+                    ]
+                )
+
+                ProjectSubTask.objects.filter(
+                    task=task,
+                    is_deleted=False
+                ).update(
+                    is_deleted=True,
+                    modified_by=user,
+                    updated_at=timezone.now()
+                )
+
+            return Response(
+                {
+                    'message': 'Task deleted successfully.'
+                },
+                status=status.HTTP_200_OK
+            )
+
+        # Normal full update
+        updated_task = serializer.save(
+            modified_by=user
+        )
+
+        response_serializer = self.serializer_class(
+            updated_task,
+            context={'request': request}
+        )
+
+        return Response(
+            {
+                'message': 'Task updated successfully.',
+                'data': response_serializer.data
+            },
+            status=status.HTTP_200_OK
+        )
+
 #22.ProjectSubTaskListCreateAPIView
+
 
 class ProjectSubTaskListCreateAPIView(APIView):
 
@@ -2425,7 +2543,10 @@ class ProjectSubTaskListCreateAPIView(APIView):
         profile = getattr(user, 'profile', None)
         role = profile.name if profile else ''
 
-        sub_tasks = ProjectSubTask.objects.select_related(
+        sub_tasks = ProjectSubTask.objects.filter(
+            is_deleted=False,
+            task__is_deleted=False
+        ).select_related(
             'task',
             'task__project',
             'developer',
@@ -2449,8 +2570,8 @@ class ProjectSubTaskListCreateAPIView(APIView):
 
         elif role == 'Team Leader':
             sub_tasks = sub_tasks.filter(
-                task__project__project_mappings__assign_to=user
-            ).distinct()
+                created_by=user
+            )
 
         elif role == 'Developer':
             sub_tasks = sub_tasks.filter(
@@ -2471,7 +2592,7 @@ class ProjectSubTaskListCreateAPIView(APIView):
 
         return sub_tasks.filter(pk=pk).first()
 
-    # GET - List all SubTasks 
+    # GET - List all SubTasks
     def get(self, request, pk=None):
 
         sub_tasks = self.get_queryset(request)
@@ -2481,6 +2602,9 @@ class ProjectSubTaskListCreateAPIView(APIView):
                 {'message': 'You do not have permission to view SubTasks.'},
                 status=status.HTTP_403_FORBIDDEN
             )
+
+        profile = getattr(request.user, 'profile', None)
+        role = profile.name if profile else ''
 
         if pk is not None:
 
@@ -2526,6 +2650,24 @@ class ProjectSubTaskListCreateAPIView(APIView):
         if search:
             sub_tasks = sub_tasks.filter(
                 sub_task_title__icontains=search
+            )
+
+        # Check if SubTasks exist
+        if not sub_tasks.exists():
+
+            if role == 'Developer':
+                return Response(
+                    {
+                        'message': 'No SubTasks assigned to you.'
+                    },
+                    status=status.HTTP_200_OK
+                )
+
+            return Response(
+                {
+                    'message': 'No SubTasks found.'
+                },
+                status=status.HTTP_200_OK
             )
 
         paginator = ClientPagination()
@@ -2593,7 +2735,7 @@ class ProjectSubTaskListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-    # PUT - Full Update SubTask
+    # PUT - Full Update / Soft Delete SubTask
     def put(self, request, pk):
 
         profile = getattr(request.user, 'profile', None)
@@ -2622,10 +2764,26 @@ class ProjectSubTaskListCreateAPIView(APIView):
         serializer = self.serializer_class(
             sub_task,
             data=request.data,
+            partial=request.data.get('action', '').strip().lower() == 'delete',
             context={'request': request}
         )
 
         serializer.is_valid(raise_exception=True)
+
+        # Soft Delete SubTask
+        if serializer.validated_data.get('action') == 'delete':
+
+            sub_task.is_deleted = True
+            sub_task.modified_by = request.user
+
+            sub_task.save(
+                update_fields=['is_deleted', 'modified_by', 'updated_at']
+            )
+
+            return Response(
+                {'message': 'SubTask deleted successfully.'},
+                status=status.HTTP_200_OK
+            )
 
         updated_sub_task = serializer.save(
             modified_by=request.user
@@ -2702,38 +2860,6 @@ class ProjectSubTaskListCreateAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-    # DELETE - Delete SubTask
-    def delete(self, request, pk):
-
-        profile = getattr(request.user, 'profile', None)
-        role = profile.name if profile else ''
-
-        if role not in ['Super Admin', 'Admin', 'Team Leader']:
-            return Response(
-                {'message': 'You do not have permission to delete this SubTask.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        sub_task = self.get_object(request, pk)
-
-        if not sub_task:
-            return Response(
-                {'message': 'SubTask does not exist.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        if role == 'Team Leader' and sub_task.created_by_id != request.user.id:
-            return Response(
-                {'message': 'You can delete only SubTasks created by you.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        sub_task.delete()
-
-        return Response(
-            {'message': 'SubTask deleted successfully.'},
-            status=status.HTTP_200_OK
-        )
 
 # 23. Project Task Detail API
 
@@ -2746,12 +2872,15 @@ class ProjectTaskDetailAPIView(APIView):
     serializer_class = ProjectTaskSerializer
 
     def get_user_tasks(self, request):
-
-        tasks = ProjectTask.objects.select_related(
-            'project', 'created_by', 'modified_by'
-        ).prefetch_related(
-            'developers', 'team_leader'
-        )
+        
+        
+        tasks = ProjectTask.objects.filter(
+            is_deleted=False
+            ).select_related(
+                'project', 'created_by', 'modified_by'
+                ).prefetch_related(
+                    'developers', 'team_leader'
+           )
 
         user = request.user
         role = user.profile.name if user.profile else ''
@@ -2776,8 +2905,8 @@ class ProjectTaskDetailAPIView(APIView):
 
         elif role == 'Team Leader':
             tasks = tasks.filter(
-            Q(team_leader=user) | Q(created_by=user)
-        )
+                Q(team_leader=user) | Q(created_by=user)
+            )
         else:
             tasks = tasks.none()
 
@@ -2943,7 +3072,61 @@ class ProjectTaskDetailAPIView(APIView):
         user = request.user
         role = user.profile.name if user.profile else ''
 
+        # SOFT DELETE TASK AND ITS SUBTASKS
+        if 'action' in request.data:
+
+            task = self.get_editable_task(request, pk)
+
+            if not task:
+                return Response(
+                    {
+                        'error': 'You do not have permission.'
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            serializer = ProjectTaskSerializer(
+                task,
+                data=request.data,
+                partial=True,
+                context={'request': request}
+            )
+
+            serializer.is_valid(raise_exception=True)
+
+            if serializer.validated_data.get('action') == 'delete':
+
+                with transaction.atomic():
+
+                    task.is_deleted = True
+                    task.modified_by = user
+
+                    task.save(
+                        update_fields=[
+                            'is_deleted',
+                            'modified_by',
+                            'updated_at'
+                        ]
+                    )
+
+                    ProjectSubTask.objects.filter(
+                        task=task,
+                        is_deleted=False
+                    ).update(
+                        is_deleted=True,
+                        modified_by=user,
+                        updated_at=timezone.now()
+                    )
+
+                return Response(
+                    {
+                        'message': 'Project task deleted successfully.'
+                    },
+                    status=status.HTTP_200_OK
+                )
+
         if role in ['Developer', 'Team Leader']:
+
             task = get_object_or_404(
                 ProjectTask.objects.prefetch_related(
                     'developers',
@@ -3049,26 +3232,7 @@ class ProjectTaskDetailAPIView(APIView):
                 task,
                 context={'request': request}
             ).data
-        )
-
-    def delete(self, request, pk):
-
-        task = self.get_editable_task(request, pk)
-
-        if not task:
-            return Response(
-                {
-                    'error': 'You do not have permission .'
-                },
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        task.delete()
-
-        return Response(
-            {'message': 'Project task deleted successfully.'},
-            status=status.HTTP_200_OK
-        )
+        )   
 
 # 24. Task Comment List and Create API
 
@@ -3226,7 +3390,8 @@ class MasterDataListCreateAPIView(APIView):
     def post(self, request):
 
         serializer = self.serializer_class(
-            data=request.data
+            data=request.data,
+            context={'request': request}
         )
 
         serializer.is_valid(raise_exception=True)
@@ -3237,10 +3402,12 @@ class MasterDataListCreateAPIView(APIView):
         )
 
         return Response(
-            self.serializer_class(record).data,
+            self.serializer_class(
+                record,
+                context={'request': request}
+            ).data,
             status=status.HTTP_201_CREATED
         )
-
 # 26. Master Data Retrieve, Update, Partial Update and Delete API
 
 class MasterDataDetailAPIView(APIView):
@@ -3361,7 +3528,6 @@ class TaskStatusDetailAPIView(MasterDataDetailAPIView):
 
 # 30. Project Mapping List and Create API
 
-
 class ProjectMappingListCreateAPIView(APIView):
 
     renderer_classes = [JSONRenderer]
@@ -3387,6 +3553,28 @@ class ProjectMappingListCreateAPIView(APIView):
                 'is_default': user.profile.is_default
             } if user.profile else None
         }
+
+    def get_mapping_response_data(self, mapping, request):
+        response_data = dict(
+            ProjectMappingSerializer(
+                mapping,
+                context={'request': request}
+            ).data
+        )
+
+        response_data.pop('id', None)
+        response_data['mapping_id'] = mapping.id
+        response_data['modified_by'] = self.get_modified_by_data(mapping)
+
+        profile = getattr(request.user, 'profile', None)
+        role = profile.name if profile else ''
+
+        if role == 'Team Leader':
+            response_data.pop('assign_to', None)
+
+        return response_data
+
+        return response_data
 
     def get(self, request, pk=None):
 
@@ -3435,9 +3623,7 @@ class ProjectMappingListCreateAPIView(APIView):
 
         if role == 'Team Leader' and pk is None and not mappings.exists():
             return Response(
-                {
-                    'error': 'You do not have permission.'
-                },
+                {'error': 'You do not have permission.'},
                 status=status.HTTP_404_NOT_FOUND
             )
 
@@ -3457,11 +3643,11 @@ class ProjectMappingListCreateAPIView(APIView):
             )
 
             mapping_data = dict(serializer.data)
-            mapping_data['id'] = mapping.id
+            mapping_data.pop('id', None)
+            mapping_data['mapping_id'] = mapping.id
             mapping_data['modified_by'] = self.get_modified_by_data(mapping)
 
             if role == 'Team Leader':
-
                 mapping_data.pop('assign_to', None)
 
             elif role in ['Super Admin', 'Admin', 'Manager']:
@@ -3475,9 +3661,7 @@ class ProjectMappingListCreateAPIView(APIView):
 
         if role == 'Manager' and not mappings.exists():
             return Response(
-                {
-                    'message': 'No project mappings found'
-                },
+                {'message': 'No project mappings found'},
                 status=status.HTTP_200_OK
             )
 
@@ -3491,16 +3675,15 @@ class ProjectMappingListCreateAPIView(APIView):
             )
 
             mapping_data = dict(serializer.data)
-            mapping_data['id'] = mapping.id
+            mapping_data.pop('id', None)
+            mapping_data['mapping_id'] = mapping.id
             mapping_data['modified_by'] = self.get_modified_by_data(mapping)
 
             if role == 'Team Leader':
-
                 mapping_data.pop('assign_to', None)
 
             elif role in ['Super Admin', 'Admin', 'Manager']:
                 if not mapping.developers.exists():
-
                     mapping_data.pop('developers', None)
 
             response_data.append(mapping_data)
@@ -3513,13 +3696,21 @@ class ProjectMappingListCreateAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-    # Common method for Team Leader Developer assignment
+    # Common method for Super Admin, Admin, Manager and Team Leader.
     def assign_developers(self, request, mapping):
+
+        developers_data = request.data.get('developers')
+
+        if not developers_data:
+            return Response(
+                {'error': 'Please provide at least one Developer ID.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         serializer = ProjectMappingSerializer(
             mapping,
             data={
-                'developers': request.data.get('developers')
+                'developers': developers_data
             },
             partial=True,
             context={
@@ -3530,20 +3721,24 @@ class ProjectMappingListCreateAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        developers = serializer.validated_data.get(
-            'developers', []
-        )
+        developers = serializer.validated_data.get('developers', [])
+
+        if not developers:
+            return Response(
+                {'error': 'Please provide at least one Developer ID.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         # Add Developers to the existing M2M field.
         mapping.developers.add(*developers)
 
-        # Save Team Leader-wise Developer ownership.
+        # Store assignment ownership against the user who assigned them.
         assignments = mapping.developer_assignments or {}
 
-        team_leader_id = str(request.user.id)
+        assigned_by_id = str(request.user.id)
 
         existing_developers = assignments.get(
-            team_leader_id,
+            assigned_by_id,
             []
         )
 
@@ -3557,7 +3752,7 @@ class ProjectMappingListCreateAPIView(APIView):
             for developer in developers
         ]
 
-        assignments[team_leader_id] = (
+        assignments[assigned_by_id] = (
             existing_developers + new_developer_ids
         )
 
@@ -3567,7 +3762,8 @@ class ProjectMappingListCreateAPIView(APIView):
 
         return Response(
             {
-                'message': 'Developers assigned successfully.'
+                'message': 'Developer(s) assigned successfully.',
+                'data': self.get_mapping_response_data(mapping, request)
             },
             status=status.HTTP_200_OK
         )
@@ -3581,11 +3777,20 @@ class ProjectMappingListCreateAPIView(APIView):
         if role not in [
             'Super Admin',
             'Admin',
-            'Manager',
+            'Manager'
         ]:
             return Response(
                 {'error': 'You do not have permission.'},
                 status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Developers must be assigned through PATCH.
+        if 'developers' in request.data:
+            return Response(
+                {
+                    'error': 'Please use PATCH to assign Developers.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
             )
 
         serializer = ProjectMappingSerializer(
@@ -3598,7 +3803,8 @@ class ProjectMappingListCreateAPIView(APIView):
         project = serializer.validated_data['project']
 
         team_leaders = serializer.validated_data.get(
-            'assign_to', []
+            'assign_to',
+            []
         )
 
         if role == 'Admin' and (
@@ -3629,8 +3835,18 @@ class ProjectMappingListCreateAPIView(APIView):
             return Response(
                 {
                     'error': (
-                        'Project mapping already exists for this project. Please use PATCH to assign another Team Leader. '
+                        'Project mapping already exists for this project. '
+                        'Please use PATCH to assign another Team Leader.'
                     )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Manager can create mapping only for their assigned project.
+        if role == 'Manager' and project.assigned_manager_id != user.id:
+            return Response(
+                {
+                    'error': 'You can assign Team Leaders only to your assigned projects.'
                 },
                 status=status.HTTP_400_BAD_REQUEST
             )
@@ -3653,32 +3869,26 @@ class ProjectMappingListCreateAPIView(APIView):
 
                 if team_leader.email:
 
-                    send_mail(
-                        subject=f'New Project Assignment: {project.project_title}',
-                        message=(
-                            f'Hello {team_leader.first_name or team_leader.username},\n\n'
-                            f'You have been assigned to the project "{project.project_title}".\n'
-                            f'Assigned by: {user.get_full_name() or user.username}\n\n'
-                            'Please log in to view the project details.'
-                        ),
-                        from_email=None,
-                        recipient_list=[team_leader.email],
-                        fail_silently=False
-                    )
-
-        response_data = dict(
-            ProjectMappingSerializer(
-                mapping,
-                context={'request': request}
-            ).data
-        )
-
-        response_data['modified_by'] = self.get_modified_by_data(mapping)
+                    try:
+                        send_mail(
+                            subject=f'New Project Assignment: {project.project_title}',
+                            message=(
+                                f'Hello {team_leader.first_name or team_leader.username},\n\n'
+                                f'You have been assigned to the project "{project.project_title}".\n'
+                                f'Assigned by: {user.get_full_name() or user.username}\n\n'
+                                'Please log in to view the project details.'
+                            ),
+                            from_email=None,
+                            recipient_list=[team_leader.email],
+                            fail_silently=False
+                        )
+                    except Exception as e:
+                        print(f"Email sending failed: {str(e)}")
 
         return Response(
             {
                 'message': 'Project mapping created successfully.',
-                'data': response_data
+                'data': self.get_mapping_response_data(mapping, request)
             },
             status=status.HTTP_201_CREATED
         )
@@ -3700,9 +3910,54 @@ class ProjectMappingListCreateAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        project_id = None
+
         if pk is None:
+
+            # Accept both project and project_id.
+            project_id = (
+                request.data.get('project')
+                or request.data.get('project_id')
+            )
+
+            if not project_id:
+                return Response(
+                    {'error': 'Please provide a project ID.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            try:
+                project_id = int(project_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Project ID must be a valid integer.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # Only project and assignment fields are accepted.
+        allowed_fields = {
+            'project',
+            'project_id',
+            'assign_to',
+            'developers'
+        }
+
+        invalid_fields = set(request.data.keys()) - allowed_fields
+
+        if invalid_fields:
             return Response(
-                {'error': 'Please provide a project mapping ID.'},
+                {
+                    'error': f'Invalid field(s): {", ".join(sorted(invalid_fields))}.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Do not allow both operations in one request.
+        if 'developers' in request.data and 'assign_to' in request.data:
+            return Response(
+                {
+                    'error': 'Please assign Team Leaders and Developers separately.'
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -3731,7 +3986,10 @@ class ProjectMappingListCreateAPIView(APIView):
                 assign_to=user
             )
 
-        mapping = mappings.filter(id=pk).first()
+        if pk is not None:
+            mapping = mappings.filter(id=pk).first()
+        else:
+            mapping = mappings.filter(project_id=project_id).first()
 
         if not mapping:
             return Response(
@@ -3739,29 +3997,43 @@ class ProjectMappingListCreateAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        # Team Leader can only assign Developers.
-        if role == 'Team Leader':
+        # All four roles can assign Developers.
+        if 'developers' in request.data:
+            return self.assign_developers(request, mapping)
 
-            allowed_fields = {'developers'}
-
-            if (
-                not request.data or
-                set(request.data.keys()) - allowed_fields
-            ):
+        # Team Leader cannot assign another Team Leader.
+        if role == 'Team Leader' and 'developers' not in request.data:
+            
+            
+            if 'assign_to' in request.data:
                 return Response(
                     {
-                        'error': (
-                            'Developer(s) with ID [81] are already assigned to this project'
-                        )
+                        'error': 'Team Leaders can assign only Developers.'
+                        },
+                        status=status.HTTP_403_FORBIDDEN
+            )
+            return Response(
+                {
+                    'error': 'Please provide at least one Developer ID.'
+                    
                     },
                     status=status.HTTP_400_BAD_REQUEST
-                )
+            )
 
-            return self.assign_developers(request, mapping)
+        # Super Admin, Admin and Manager can assign Team Leaders.
+        if 'assign_to' not in request.data:
+            return Response(
+                {'error': 'Please provide Team Leader ID(s) to assign.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        update_data = request.data.copy()
+        update_data.pop('project', None)
+        update_data.pop('project_id', None)
 
         serializer = ProjectMappingSerializer(
             mapping,
-            data=request.data,
+            data=update_data,
             partial=True,
             context={
                 'request': request,
@@ -3771,30 +4043,31 @@ class ProjectMappingListCreateAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        team_leaders = serializer.validated_data.pop(
-            'assign_to',
-            None
-        )
+        team_leaders = serializer.validated_data.get('assign_to', [])
 
-        updated_mapping = serializer.save(
-            modified_by=user
-        )
+        if not team_leaders:
+            return Response(
+                {'error': 'Please provide at least one Team Leader ID.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
-        if team_leaders is not None:
+        mapping.assign_to.add(*team_leaders)
 
-            updated_mapping.assign_to.add(*team_leaders)
+        mapping.modified_by = user
+        mapping.save()
 
-            if role == 'Manager':
+        if role == 'Manager':
 
-                for team_leader in team_leaders:
+            for team_leader in team_leaders:
 
-                    if team_leader.email:
+                if team_leader.email:
 
+                    try:
                         send_mail(
-                            subject=f'New Project Assignment: {updated_mapping.project.project_title}',
+                            subject=f'New Project Assignment: {mapping.project.project_title}',
                             message=(
                                 f'Hello {team_leader.first_name or team_leader.username},\n\n'
-                                f'You have been assigned to the project "{updated_mapping.project.project_title}".\n'
+                                f'You have been assigned to the project "{mapping.project.project_title}".\n'
                                 f'Assigned by: {user.get_full_name() or user.username}\n\n'
                                 'Please log in to view the project details.'
                             ),
@@ -3802,21 +4075,13 @@ class ProjectMappingListCreateAPIView(APIView):
                             recipient_list=[team_leader.email],
                             fail_silently=False
                         )
-
-        updated_mapping.modified_by = user
-        updated_mapping.save()
-
-        if team_leaders is not None:
-            return Response(
-                {
-                    'message': 'Team Leader assigned successfully.'
-                },
-                status=status.HTTP_200_OK
-            )
+                    except Exception as e:
+                        print(f"Email sending failed: {str(e)}")
 
         return Response(
             {
-                'message': 'Developer(s) assigned successfully.'
+                'message': 'Team Leader assigned successfully.',
+                'data': self.get_mapping_response_data(mapping, request)
             },
             status=status.HTTP_200_OK
         )
@@ -3838,9 +4103,35 @@ class ProjectMappingListCreateAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        project_id = None
+
         if pk is None:
+
+            project_id = request.data.get('project')
+
+            if not project_id:
+                return Response(
+                    {'error': 'Please provide a project ID.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            try:
+                project_id = int(project_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Project ID must be a valid integer.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        allowed_fields = {'project', 'assign_to', 'developers'}
+
+        invalid_fields = set(request.data.keys()) - allowed_fields
+
+        if invalid_fields:
             return Response(
-                {'error': 'Please provide a project mapping ID.'},
+                {
+                    'error': f'Invalid field(s): {", ".join(sorted(invalid_fields))}.'
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -3869,7 +4160,10 @@ class ProjectMappingListCreateAPIView(APIView):
                 assign_to=user
             )
 
-        mapping = mappings.filter(id=pk).first()
+        if pk is not None:
+            mapping = mappings.filter(id=pk).first()
+        else:
+            mapping = mappings.filter(project_id=project_id).first()
 
         if not mapping:
             return Response(
@@ -3877,23 +4171,36 @@ class ProjectMappingListCreateAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        if role == 'Team Leader' and 'developers' not in request.data:
-            return Response(
-                {'error': 'Team Leaders can remove only Developers from their mapped projects.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
         if 'developers' in request.data:
 
             mapping_action = 'remove_developers'
 
-        else:
+        elif 'assign_to' in request.data:
 
             mapping_action = 'remove_team_leaders'
 
+        else:
+            return Response(
+                {
+                    'error': 'Please provide Developer ID(s) or Team Leader ID(s) to remove.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if role == 'Team Leader' and mapping_action != 'remove_developers':
+            return Response(
+                {
+                    'error': 'Team Leaders can remove only Developers from their mapped projects.'
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        update_data = request.data.copy()
+        update_data.pop('project', None)
+
         serializer = ProjectMappingSerializer(
             mapping,
-            data=request.data,
+            data=update_data,
             partial=True,
             context={
                 'request': request,
@@ -3905,11 +4212,8 @@ class ProjectMappingListCreateAPIView(APIView):
 
         if mapping_action == 'remove_developers':
 
-            developers = serializer.validated_data.pop(
-                'developers'
-            )
+            developers = serializer.validated_data.get('developers', [])
 
-            # Team Leader can remove only their own Developers.
             assignments = mapping.developer_assignments or {}
 
             if role == 'Team Leader':
@@ -3956,8 +4260,6 @@ class ProjectMappingListCreateAPIView(APIView):
 
             else:
 
-                # Admin, Manager and Super Admin can remove
-                # the selected Developers from all Team Leader assignments.
                 for leader_id in list(assignments.keys()):
 
                     assignments[leader_id] = [
@@ -3971,59 +4273,67 @@ class ProjectMappingListCreateAPIView(APIView):
                     if not assignments[leader_id]:
                         assignments.pop(leader_id, None)
 
-            updated_mapping = serializer.save(
-                modified_by=user
-            )
+            mapping.developers.remove(*developers)
 
-            updated_mapping.developers.remove(*developers)
-            updated_mapping.developer_assignments = assignments
-            updated_mapping.modified_by = user
-            updated_mapping.save()
+            mapping.developer_assignments = assignments
+            mapping.modified_by = user
+            mapping.save()
 
             return Response(
                 {
-                    'message': 'Developer(s) removed successfully.'
+                    'message': 'Developer(s) removed successfully.',
+                    'data': self.get_mapping_response_data(mapping, request)
                 },
                 status=status.HTTP_200_OK
             )
 
-        team_leaders = serializer.validated_data.pop(
-            'assign_to'
-        )
+        team_leaders = serializer.validated_data.get('assign_to', [])
 
-        updated_mapping = serializer.save(
-            modified_by=user
-        )
+        if not team_leaders:
+            return Response(
+                {'error': 'Please provide Team Leader ID(s) to remove.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
-        assignments = updated_mapping.developer_assignments or {}
+        assignments = mapping.developer_assignments or {}
 
         for leader in team_leaders:
 
-            updated_mapping.assign_to.remove(leader)
+            tasks = ProjectTask.objects.filter(
+                project=mapping.project,
+                team_leader=leader
+            ).distinct()
 
-            # Remove the Developers belonging to this Team Leader.
+            for task in tasks:
+                task.team_leader.remove(leader)
+
+            mapping.assign_to.remove(leader)
+
             leader_developer_ids = assignments.pop(
                 str(leader.id),
                 []
             )
 
             if leader_developer_ids:
-                updated_mapping.developers.remove(
-                    *[int(developer_id) for developer_id in leader_developer_ids]
+                mapping.developers.remove(
+                    *[
+                        int(developer_id)
+                        for developer_id in leader_developer_ids
+                    ]
                 )
 
-        updated_mapping.developer_assignments = assignments
-        updated_mapping.modified_by = user
-        updated_mapping.save()
+        mapping.developer_assignments = assignments
+        mapping.modified_by = user
+        mapping.save()
 
         return Response(
             {
-                'message': 'Team Leader removed successfully.'
+                'message': 'Team Leader removed successfully.',
+                'data': self.get_mapping_response_data(mapping, request)
             },
             status=status.HTTP_200_OK
         )
 
-    # Project mappings cannot be deleted.
     def delete(self, request, pk=None):
 
         return Response(
@@ -4098,3 +4408,4 @@ class ProjectPercentageAPIView(APIView):
             'count': projects.count(),
             'results': serializer.data
         }, status=status.HTTP_200_OK)
+

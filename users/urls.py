@@ -34,6 +34,7 @@ from .views import (
     TaskStatusDetailAPIView,
     ProjectMappingListCreateAPIView,
     ProjectSubTaskListCreateAPIView,
+
 )
 
 from .exceptions import invalid_api_url
@@ -243,5 +244,5 @@ urlpatterns = [
         invalid_api_url,
         name='invalid-api-url'
     ),
-
+    
 ]

@@ -129,6 +129,7 @@ class ProjectTask(BaseModel):
     completion_date = models.DateField(null=True, blank=True)
     deadline_date = models.DateField()
     task_status = models.CharField(max_length=100, default='Pending')
+    is_deleted = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -138,26 +139,28 @@ class ProjectTask(BaseModel):
     def __str__(self):
         return self.task_title
     
-# Project Type Model
 class ProjectType(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
 
-# Project Status Model
+
 class ProjectStatus(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
 
-# Task Status Model
+
 class TaskStatus(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -234,6 +237,7 @@ class ProjectSubTask(BaseModel):
     completion_date = models.DateField(null=True, blank=True)
     deadline_date = models.DateField()
     task_status = models.CharField(max_length=100, default='Pending')
+    is_deleted = models.BooleanField(default=False)
 
     def __str__(self):
         return self.sub_task_title
