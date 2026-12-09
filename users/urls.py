@@ -1,5 +1,6 @@
 
 from django.urls import path
+from .views import CommonMassAPIView
 
 
 from .views import (
@@ -34,6 +35,7 @@ from .views import (
     TaskStatusDetailAPIView,
     ProjectMappingListCreateAPIView,
     ProjectSubTaskListCreateAPIView,
+    CommonMassAPIView
 
 )
 
@@ -239,10 +241,17 @@ urlpatterns = [
         name='task-status-detail'
     ),
 
+    # Common Bulk Update and Delete API
+    path(
+        'common-mass/',
+        CommonMassAPIView.as_view(),
+        name='common-mass'
+    ),
+
+    # Invalid API URL
     path(
         '<path:invalid_path>',
         invalid_api_url,
         name='invalid-api-url'
     ),
-    
 ]

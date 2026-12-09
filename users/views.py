@@ -5,7 +5,7 @@ from django.core.mail import send_mail
 from django.utils import timezone
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-
+from .models import ProjectAttachment
 
 from django.db.models import Count, Q
 from django.utils.dateparse import parse_date
@@ -4409,3 +4409,731 @@ class ProjectPercentageAPIView(APIView):
             'results': serializer.data
         }, status=status.HTTP_200_OK)
 
+
+#CommonMassAPIView
+class CommonMassAPIView(APIView):
+
+    renderer_classes = [JSONRenderer]
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    MODEL_CONFIG = {
+        'User': {
+            'model': User,
+            'serializer': UserUpdateSerializer,
+        },
+        'Client': {
+            'model': Client,
+            'serializer': ClientSerializer,
+        },
+        'Project': {
+            'model': Project,
+            'serializer': ProjectSerializer,
+        },
+        'ProjectTask': {
+            'model': ProjectTask,
+            'serializer': ProjectTaskSerializer,
+        },
+        'ProjectSubTask': {
+            'model': ProjectSubTask,
+            'serializer': ProjectSubTaskSerializer,
+        },
+        'Profile': {
+            'model': Profile,
+            'serializer': ProfileCRUDSerializer,
+        },
+        'ProjectType': {
+            'model': ProjectType,
+            'serializer': ProjectTypeCRUDSerializer,
+        },
+        'ProjectStatus': {
+            'model': ProjectStatus,
+            'serializer': ProjectStatusCRUDSerializer,
+        },
+        'TaskStatus': {
+            'model': TaskStatus,
+            'serializer': TaskStatusCRUDSerializer,
+        },
+        'ProjectAttachment': {
+            'model': ProjectAttachment,
+            'serializer': ProjectAttachmentSerializer,
+        },
+    }
+
+    def get_role(self, request):
+        profile = getattr(request.user, 'profile', None)
+        return profile.name if profile else ''
+
+    def get_accessible_queryset(self, request, model_name, action):
+
+        user = request.user
+        role = self.get_role(request)
+
+        model = self.MODEL_CONFIG[model_name]['model']
+
+        queryset = model.objects.all()
+
+        # USER
+        if model == User:
+
+            if role not in ['Super Admin', 'Admin']:
+                return None
+
+            if role == 'Admin':
+                queryset = queryset.exclude(
+                    Q(profile__name__iexact='Super Admin') |
+                    Q(created_by__profile__name__iexact='Super Admin')
+                )
+
+            return queryset
+
+        # CLIENT
+        if model == Client:
+            return queryset
+
+        # PROJECT
+        if model == Project:
+
+            if action == 'delete' and role not in [
+                'Super Admin', 'Admin'
+            ]:
+                return None
+
+            if role == 'Super Admin':
+                pass
+
+            elif role == 'Admin':
+                queryset = queryset.exclude(
+                    created_by__profile__name__iexact='Super Admin'
+                )
+
+            elif role == 'Manager':
+                queryset = queryset.filter(
+                    assigned_manager=user
+                )
+
+            else:
+                return None
+
+            return queryset
+
+        # PROJECT TASK
+        if model == ProjectTask:
+
+            queryset = queryset.filter(is_deleted=False)
+
+            if role == 'Super Admin':
+                pass
+
+            elif role == 'Admin':
+                queryset = queryset.exclude(
+                    created_by__profile__name__iexact='Super Admin'
+                )
+
+            elif role == 'Manager':
+                queryset = queryset.filter(
+                    project__assigned_manager=user
+                )
+
+            elif role == 'Team Leader':
+
+                # Team Leader can delete only tasks created by themselves.
+                if action == 'delete':
+                    queryset = queryset.filter(
+                        created_by=user
+                    )
+
+                else:
+                    queryset = queryset.filter(
+                        Q(team_leader=user) |
+                        Q(created_by=user)
+                    ).distinct()
+
+            else:
+                return None
+
+            return queryset
+
+        # PROJECT SUBTASK
+        if model == ProjectSubTask:
+
+            queryset = queryset.filter(
+                is_deleted=False,
+                task__is_deleted=False
+            )
+
+            if role == 'Super Admin':
+                pass
+
+            elif role == 'Admin':
+                queryset = queryset.exclude(
+                    task__project__created_by__profile__name__iexact='Super Admin'
+                )
+
+            elif role == 'Team Leader':
+                queryset = queryset.filter(
+                    created_by=user
+                )
+
+            else:
+                return None
+
+            return queryset
+
+        # PROFILE
+        if model == Profile:
+            return queryset
+
+        # MASTER DATA
+        if model in [ProjectType, ProjectStatus, TaskStatus]:
+            return queryset
+
+        # PROJECT ATTACHMENT
+        if model == ProjectAttachment:
+
+            if role == 'Super Admin':
+                return queryset
+
+            if role == 'Admin':
+                return queryset.exclude(
+                    project__created_by__profile__name__iexact='Super Admin'
+                )
+
+            return None
+
+        return None
+
+    def validate_ids(self, request):
+
+        ids = request.data.get('ids')
+
+        if (
+            not isinstance(ids, list)
+            or not ids
+            or any(
+                not isinstance(pk, int) or pk <= 0
+                for pk in ids
+            )
+        ):
+            return None
+
+        if len(ids) != len(set(ids)):
+            return None
+
+        return ids
+
+    def update_records(self, request, model_name):
+
+        # These models have dedicated assignment/comment APIs.
+        if model_name in ['ProjectMapping', 'TaskComment']:
+            return Response(
+                {'error': 'Bulk update is not allowed for this model.'},
+                status=status.HTTP_405_METHOD_NOT_ALLOWED
+            )
+
+        if model_name not in self.MODEL_CONFIG:
+            return Response(
+                {'error': 'Invalid model name.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        ids = self.validate_ids(request)
+
+        if ids is None:
+            return Response(
+                {'error': 'Please provide a valid list of record IDs.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        update_data = request.data.get('data')
+
+        if not isinstance(update_data, dict) or not update_data:
+            return Response(
+                {'error': 'Please provide valid update data.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if 'action' in update_data:
+            return Response(
+                {'error': 'Action is not allowed in bulk update.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Manager can update only limited Project fields.
+        if model_name == 'Project' and self.get_role(request) == 'Manager':
+
+            allowed_fields = {
+                'description',
+                'status',
+            }
+
+            if not set(update_data.keys()).issubset(allowed_fields):
+                return Response(
+                    {'error': 'You do not have permission.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        queryset = self.get_accessible_queryset(
+            request,
+            model_name,
+            'update'
+        )
+
+        if queryset is None:
+            return Response(
+                {'error': 'You do not have permission.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        records = list(queryset.filter(id__in=ids).order_by('id'))
+
+        if len(records) != len(ids):
+            return Response(
+                {'error': 'You do not have permission.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        if model_name == 'Project' and 'description' in update_data:
+
+            for record in records:
+
+                if record.description == update_data['description']:
+                    return Response(
+                        {
+                            'error': 'Project description is already added.'
+                        },
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+        serializer_class = self.MODEL_CONFIG[model_name]['serializer']
+
+        updated_records = []
+
+        try:
+            with transaction.atomic():
+
+                for record in records:
+
+                    serializer = serializer_class(
+                        record,
+                        data=update_data,
+                        partial=True,
+                        context={'request': request}
+                    )
+
+                    serializer.is_valid(raise_exception=True)
+
+                    updated_record = serializer.save()
+
+                    if hasattr(updated_record, 'modified_by'):
+                        updated_record.modified_by = request.user
+                        updated_record.save(
+                            update_fields=['modified_by', 'updated_at']
+                        )
+
+                    updated_records.append(updated_record.id)
+
+        except ValidationError as exc:
+            return Response(
+                {'error': exc.detail},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        return Response(
+            {
+                'message': 'Records updated successfully.',
+                'updated_count': len(updated_records),
+                'updated_ids': updated_records
+            },
+            status=status.HTTP_200_OK
+        )
+
+    def delete_records(self, request, model_name):
+
+        if model_name == 'ProjectMapping':
+            return Response(
+                {'error': 'Project mappings cannot be deleted.'},
+                status=status.HTTP_405_METHOD_NOT_ALLOWED
+            )
+
+        if model_name == 'TaskComment':
+            return Response(
+                {'error': 'Bulk delete is not allowed for this model.'},
+                status=status.HTTP_405_METHOD_NOT_ALLOWED
+            )
+
+        if model_name not in self.MODEL_CONFIG:
+            return Response(
+                {'error': 'Invalid model name.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # FIRST: Validate IDs
+        ids = self.validate_ids(request)
+
+        if ids is None:
+            return Response(
+                {'error': 'Please provide a valid list of record IDs.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # PROFILE DELETE PERMISSION CHECK
+        if model_name == 'Profile':
+
+            role = self.get_role(request)
+
+            if role not in ['Super Admin', 'Admin']:
+                return Response(
+                    {'error': 'You do not have permission.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        if model_name == 'ProjectSubTask':
+
+            role = self.get_role(request)
+
+            permission_queryset = ProjectSubTask.objects.all()
+
+            if role == 'Super Admin':
+                pass
+
+            elif role == 'Admin':
+                permission_queryset = permission_queryset.exclude(
+                    task__project__created_by__profile__name__iexact='Super Admin'
+                )
+
+            elif role == 'Team Leader':
+                permission_queryset = permission_queryset.filter(
+                    created_by=request.user
+                )
+
+            else:
+                return Response(
+                    {'error': 'You do not have permission.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            existing_ids = set(
+                ProjectSubTask.objects.filter(
+                    id__in=ids
+                ).values_list('id', flat=True)
+            )
+
+            missing_ids = set(ids) - existing_ids
+
+            if missing_ids:
+                return Response(
+                    {
+                        'error': 'ProjectSubTask ID does not exist.',
+                    },
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            permitted_ids = set(
+                permission_queryset.filter(
+                    id__in=ids
+                ).values_list('id', flat=True)
+            )
+
+            if len(permitted_ids) != len(ids):
+                return Response(
+                    {'error': 'You do not have permission.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        # Check already-deleted Users
+        if model_name == 'User':
+            already_deleted_ids = list(
+                User.objects.filter(
+                    id__in=ids,
+                    is_deleted=True
+                ).values_list('id', flat=True)
+            )
+
+            if already_deleted_ids:
+                return Response(
+                    {
+                        'error': (
+                            f'User IDs {already_deleted_ids} '
+                            f'are already deleted.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # SECOND: Check already-deleted Projects
+        if model_name == 'Project':
+            already_deleted_ids = list(
+                Project.objects.filter(
+                    id__in=ids,
+                    is_deleted=True
+                ).values_list('id', flat=True)
+            )
+
+            if already_deleted_ids:
+                return Response(
+                    {
+                        'error': 'Project is already deleted.',
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # Check already-deleted ProjectTasks
+        if model_name == 'ProjectTask':
+            already_deleted_ids = list(
+                ProjectTask.objects.filter(
+                    id__in=ids,
+                    is_deleted=True
+                ).values_list('id', flat=True)
+            )
+
+            if already_deleted_ids:
+                return Response(
+                    {
+                        'error': (
+                            f'ProjectTask ID {already_deleted_ids[0]} '
+                            f'is already deleted.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # Check already-deleted ProjectSubTasks
+        if model_name == 'ProjectSubTask':
+            already_deleted_ids = list(
+                ProjectSubTask.objects.filter(
+                    id__in=ids,
+                    is_deleted=True
+                ).values_list('id', flat=True)
+            )
+
+            if already_deleted_ids:
+                return Response(
+                    {
+                        'error': (
+                            f'ProjectSubTask ID {already_deleted_ids[0]} '
+                            f'is already deleted.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # THIRD: Permission check
+        queryset = self.get_accessible_queryset(
+            request,
+            model_name,
+            'delete'
+        )
+
+        if queryset is None:
+            return Response(
+                {'error': 'You do not have permission.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        records = list(queryset.filter(id__in=ids).order_by('id'))
+
+        # FOURTH: Check whether IDs exist in database
+        model = self.MODEL_CONFIG[model_name]['model']
+
+        existing_ids = set(
+            model.objects.filter(
+                id__in=ids
+            ).values_list('id', flat=True)
+        )
+
+        missing_ids = set(ids) - existing_ids
+
+        if missing_ids:
+            return Response(
+                {
+                    'error': f'{model_name} ID does not exist.',
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # DEFAULT PROFILE DELETE CHECK
+        if model_name == 'Profile':
+
+            default_profile_ids = list(
+                Profile.objects.filter(
+                    id__in=ids,
+                    is_default=True
+                ).values_list('id', flat=True)
+            )
+
+            if default_profile_ids:
+                return Response(
+                    {
+                        'error': 'Default Profile cannot be deleted.'
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # FIFTH: Check permissions for existing records
+        if len(records) != len(ids):
+            return Response(
+                {'error': 'You do not have permission.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        role = self.get_role(request)
+
+        try:
+            with transaction.atomic():
+
+                for record in records:
+
+                    # USER - SOFT DELETE
+                    if isinstance(record, User):
+
+                        record.status = 'Inactive'
+
+                        if (
+                            record.profile
+                            and record.profile.name.strip().lower() == 'client'
+                        ):
+                            record.save(
+                                update_fields=['status']
+                            )
+                        else:
+                            record.is_deleted = True
+                            record.modified_by = request.user
+
+                            record.save(
+                                update_fields=[
+                                    'status',
+                                    'is_deleted',
+                                    'modified_by',
+                                    'updated_at'
+                                ]
+                            )
+
+                    # CLIENT - SOFT DELETE
+                    elif isinstance(record, Client):
+
+                        record.status = 'Inactive'
+                        record.save(
+                            update_fields=['status']
+                        )
+
+                    # PROJECT - SOFT DELETE
+                    elif isinstance(record, Project):
+
+                        record.status = 'Inactive'
+                        record.is_deleted = True
+                        record.modified_by = request.user
+
+                        record.save(
+                            update_fields=[
+                                'status',
+                                'is_deleted',
+                                'modified_by',
+                                'updated_at'
+                            ]
+                        )
+
+                    # PROJECT TASK - SOFT DELETE
+                    elif isinstance(record, ProjectTask):
+
+                        record.is_deleted = True
+                        record.modified_by = request.user
+
+                        record.save(
+                            update_fields=[
+                                'is_deleted',
+                                'modified_by',
+                                'updated_at'
+                            ]
+                        )
+
+                        ProjectSubTask.objects.filter(
+                            task=record,
+                            is_deleted=False
+                        ).update(
+                            is_deleted=True,
+                            modified_by=request.user,
+                            updated_at=timezone.now()
+                        )
+
+                    # PROJECT SUBTASK - SOFT DELETE
+                    elif isinstance(record, ProjectSubTask):
+
+                        record.is_deleted = True
+                        record.modified_by = request.user
+
+                        record.save(
+                            update_fields=[
+                                'is_deleted',
+                                'modified_by',
+                                'updated_at'
+                            ]
+                        )
+
+                    # PROFILE / MASTER DATA - HARD DELETE
+                    elif isinstance(
+                        record,
+                        (Profile, ProjectType, ProjectStatus, TaskStatus)
+                    ):
+                        record.delete()
+
+                    # PROJECT ATTACHMENT - HARD DELETE
+                    elif isinstance(record, ProjectAttachment):
+
+                        if record.attachment:
+                            record.attachment.delete(save=False)
+
+                        record.delete()
+
+        except ProtectedError:
+            return Response(
+                {
+                    'error': (
+                        'One or more records cannot be deleted because '
+                        'they are associated with existing records.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        except ValidationError as exc:
+            return Response(
+                {'error': exc.detail},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # MODEL-WISE SUCCESS MESSAGE
+        if model_name == 'ProjectAttachment':
+
+            if len(records) == 1:
+                message = 'ProjectAttachment deleted successfully.'
+            else:
+                message = 'ProjectAttachments deleted successfully.'
+
+        else:
+
+            if len(records) == 1:
+                message = f'{model_name} deleted successfully.'
+            else:
+                message = f'{model_name} records deleted successfully.'
+
+        return Response(
+            {
+                'message': message,
+                'deleted_count': len(records),
+                'deleted_ids': ids
+            },
+            status=status.HTTP_200_OK
+        )
+
+    def put(self, request):
+        model_name = request.data.get('model')
+        return self.update_records(request, model_name)
+
+    def patch(self, request):
+        model_name = request.data.get('model')
+        return self.update_records(request, model_name)
+
+    def delete(self, request):
+        model_name = request.data.get('model')
+        return self.delete_records(request, model_name)
