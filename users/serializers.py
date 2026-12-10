@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.conf import settings
 from django.utils.dateparse import parse_date
 import json
+from django.db import transaction
 
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -13,7 +14,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .models import (
     User, Client, Project, Profile, ProjectAttachment,
     ProjectTask, TaskComment, ProjectType, ProjectStatus, TaskStatus,
-    ProjectMapping,ProjectSubTask,
+    ProjectMapping,ProjectSubTask,UserAddress,
+    UserCommunication,
 )
 
 #1. Project Manager Assignment Field
@@ -478,10 +480,178 @@ class UserAuditSerializer(serializers.ModelSerializer):
             'is_default': obj.profile.is_default
         }
 
-#8. User Details Serializer
+#8 UserCommunicationSerializer
+class UserCommunicationSerializer(serializers.ModelSerializer):
+
+    email = serializers.EmailField(
+        required=False,
+        allow_null=True,
+        allow_blank=False,
+        error_messages={
+            'invalid': 'Enter a valid email address.',
+            'blank': 'Email cannot be blank.',
+            'null': 'Email cannot be null.'
+        }
+    )
+
+    phone = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=False,
+        max_length=15,
+        error_messages={
+            'blank': 'Phone number cannot be blank.',
+            'null': 'Phone number cannot be null.',
+            'max_length': 'Phone number cannot exceed 15 characters.'
+        }
+    )
+
+    class Meta:
+        model = UserCommunication
+        fields = [
+            'id',
+            'email',
+            'phone',
+            'is_primary_email',
+            'is_primary_phone'
+        ]
+        read_only_fields = [
+            'id',
+            'is_primary_email',
+            'is_primary_phone'
+        ]
+
+    def validate_email(self, value):
+        if value is not None and value != value.lower():
+            raise serializers.ValidationError(
+                'Email must contain only lowercase letters.'
+            )
+        return value
+
+    def validate_phone(self, value):
+        if value is not None:
+            value = value.strip()
+
+            if not value:
+                raise serializers.ValidationError(
+                    'Phone number cannot be blank.'
+                )
+
+            if not value.lstrip('+').isdigit():
+                raise serializers.ValidationError(
+                    'Phone number must contain only digits and an optional leading +.'
+                )
+
+            if len(value.lstrip('+')) < 7:
+                raise serializers.ValidationError(
+                    'Phone number must contain at least 7 digits.'
+                )
+
+        return value
+
+    def validate(self, attrs):
+        if not attrs.get('email') and not attrs.get('phone'):
+            raise serializers.ValidationError(
+                'At least one email or phone number is required.'
+            )
+
+        return attrs
+
+#9 UserAddressSerializer
+class UserAddressSerializer(serializers.ModelSerializer):
+
+    address_line_1 = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        error_messages={
+            'required': 'Address line 1 is required.',
+            'blank': 'Address line 1 cannot be blank.'
+        }
+    )
+
+    address_line_2 = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True
+    )
+
+    city = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        error_messages={
+            'required': 'City is required.',
+            'blank': 'City cannot be blank.'
+        }
+    )
+
+    state = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        error_messages={
+            'required': 'State is required.',
+            'blank': 'State cannot be blank.'
+        }
+    )
+
+    country = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        error_messages={
+            'required': 'Country is required.',
+            'blank': 'Country cannot be blank.'
+        }
+    )
+
+    postal_code = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        error_messages={
+            'required': 'Postal code is required.',
+            'blank': 'Postal code cannot be blank.'
+        }
+    )
+
+    class Meta:
+        model = UserAddress
+        fields = [
+            'id',
+            'address_line_1',
+            'address_line_2',
+            'city',
+            'state',
+            'country',
+            'postal_code',
+            'is_primary'
+        ]
+        read_only_fields = ['id', 'is_primary']
+
+    def validate(self, attrs):
+        required_fields = [
+            'address_line_1',
+            'city',
+            'state',
+            'country',
+            'postal_code'
+        ]
+
+        for field in required_fields:
+            value = attrs.get(field)
+
+            if value is not None and not value.strip():
+                raise serializers.ValidationError({
+                    field: f'{field.replace("_", " ").title()} cannot be blank.'
+                })
+
+        return attrs
+
+#10. User Details Serializer
 class UserSerializer(serializers.ModelSerializer):
 
     profiles = serializers.SerializerMethodField()
+    emails = serializers.SerializerMethodField()
+    phone_numbers = serializers.SerializerMethodField()
+    addresses = serializers.SerializerMethodField()
+
     created_by = UserAuditSerializer(read_only=True)
     modified_by = UserAuditSerializer(read_only=True)
 
@@ -489,10 +659,10 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'username', 'first_name', 'last_name', 'email',
+            'emails', 'phone_numbers', 'addresses',
             'profiles',
             'date_of_birth', 'gender', 'nationality', 'country',
-            'image', 'blood_group', 'phone', 'permanent_address',
-            'current_address', 'emergency_contact_name',
+            'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number', 'emergency_contact_relationship',
             'status',
             'created_by', 'modified_by',
@@ -504,7 +674,6 @@ class UserSerializer(serializers.ModelSerializer):
         ]
 
     def to_representation(self, instance):
-
         data = super().to_representation(instance)
 
         if instance.modified_by_id is None:
@@ -513,7 +682,6 @@ class UserSerializer(serializers.ModelSerializer):
         return data
 
     def get_profiles(self, obj):
-
         profile = obj.profile
 
         if not profile:
@@ -526,14 +694,44 @@ class UserSerializer(serializers.ModelSerializer):
             'is_default': profile.is_default
         }
 
-#9. User Create Serializer
+    def get_emails(self, obj):
+        return [
+            {
+                'email': communication.email,
+                'is_primary': communication.is_primary_email
+            }
+            for communication in obj.communications.filter(
+                email__isnull=False
+            ).exclude(email='').order_by('-is_primary_email', 'id')
+        ]
+
+    def get_phone_numbers(self, obj):
+        return [
+            {
+                'phone': communication.phone,
+                'is_primary': communication.is_primary_phone
+            }
+            for communication in obj.communications.filter(
+                phone__isnull=False
+            ).exclude(phone='').order_by('-is_primary_phone', 'id')
+        ]
+
+    def get_addresses(self, obj):
+        addresses = obj.addresses.all().order_by('-is_primary', 'id')
+
+        return UserAddressSerializer(
+            addresses,
+            many=True
+        ).data
+
+#10. User Create Serializer
 class UserCreateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
         queryset=Profile.objects.filter(status='Active'),
         source='profile',
         write_only=True,
-        required=True,
+        required=False,
         error_messages={
             'required': 'Please provide a profile ID.',
             'does_not_exist': 'Profile does not exist or is inactive.',
@@ -542,8 +740,33 @@ class UserCreateSerializer(serializers.ModelSerializer):
         }
     )
 
+    email = serializers.EmailField(required=False)
+
+    emails = serializers.ListField(
+        child=serializers.EmailField(),
+        required=False,
+        write_only=True,
+        allow_empty=False
+    )
+
+    phone_numbers = serializers.ListField(
+        child=serializers.CharField(
+            max_length=15,
+            trim_whitespace=True
+        ),
+        required=False,
+        write_only=True,
+        allow_empty=False
+    )
+
+    addresses = UserAddressSerializer(
+        many=True,
+        required=False,
+        write_only=True,
+        allow_empty=False
+    )
+
     profiles_details = serializers.SerializerMethodField(read_only=True)
-    email = serializers.EmailField(required=True)
 
     created_by = UserAuditSerializer(read_only=True)
     modified_by = UserAuditSerializer(read_only=True)
@@ -551,11 +774,11 @@ class UserCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id', 'first_name', 'last_name', 'email', 'username',
+            'id', 'first_name', 'last_name', 'email', 'emails',
+            'phone_numbers', 'addresses', 'username',
             'profiles', 'profiles_details',
             'date_of_birth', 'gender', 'nationality', 'country',
-            'image', 'blood_group', 'phone', 'permanent_address',
-            'current_address', 'emergency_contact_name',
+            'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number',
             'emergency_contact_relationship', 'status',
             'created_by', 'modified_by',
@@ -567,7 +790,6 @@ class UserCreateSerializer(serializers.ModelSerializer):
         ]
 
     def to_internal_value(self, data):
-
         if not isinstance(data, dict):
             raise serializers.ValidationError(
                 'Invalid request data. Expected a JSON object.'
@@ -576,9 +798,11 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
     def to_representation(self, instance):
-
         data = super().to_representation(instance)
 
+        data['emails'] = UserSerializer().get_emails(instance)
+        data['phone_numbers'] = UserSerializer().get_phone_numbers(instance)
+        data['addresses'] = UserSerializer().get_addresses(instance)
 
         if instance.modified_by_id is None:
             data.pop('modified_by', None)
@@ -586,7 +810,6 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return data
 
     def validate_email(self, value):
-
         if value != value.lower():
             raise serializers.ValidationError(
                 'Email must contain only lowercase letters.'
@@ -594,10 +817,106 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
         if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(
-                "A user with this email already exists."
+                'A user with this email already exists.'
+            )
+
+        if UserCommunication.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                'This email is already registered.'
             )
 
         return value
+
+    def validate_emails(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError(
+                'Duplicate emails are not allowed.'
+            )
+
+        for email in value:
+            if email != email.lower():
+                raise serializers.ValidationError(
+                    'All emails must contain only lowercase letters.'
+                )
+
+            if User.objects.filter(email__iexact=email).exists():
+                raise serializers.ValidationError(
+                    f'The email {email} is already registered.'
+                )
+
+            if UserCommunication.objects.filter(email__iexact=email).exists():
+                raise serializers.ValidationError(
+                    f'The email {email} is already registered.'
+                )
+
+        return value
+
+    def validate_phone_numbers(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError(
+                'Duplicate phone numbers are not allowed.'
+            )
+
+        for phone in value:
+            if not phone.lstrip('+').isdigit():
+                raise serializers.ValidationError(
+                    'Phone numbers must contain only digits and an optional leading +.'
+                )
+
+            if len(phone.lstrip('+')) < 7:
+                raise serializers.ValidationError(
+                    'Phone number must contain at least 7 digits.'
+                )
+
+        return value
+
+    def validate(self, attrs):
+        errors = {}
+
+        # Profile validation
+        if not attrs.get('profile'):
+            errors['profiles'] = [
+                'Please provide a profile ID.'
+            ]
+
+        # Email validation
+        email = attrs.get('email')
+        emails = attrs.get('emails')
+
+        if emails:
+            if email and emails[0] != email:
+                errors['email'] = [
+                    'Email must match the first email in the emails list.'
+                ]
+            else:
+                attrs['email'] = emails[0]
+
+        elif email:
+            attrs['emails'] = [email]
+
+        else:
+            errors['emails'] = [
+                'This field is required.'
+            ]
+
+        # Phone validation
+        phone_numbers = attrs.get('phone_numbers')
+
+        if not phone_numbers:
+            errors['phone_numbers'] = [
+                'This field is required.'
+            ]
+
+        # Address validation
+        if not attrs.get('addresses'):
+            errors['addresses'] = [
+                'This field is required.'
+            ]
+
+        if errors:
+            raise serializers.ValidationError(errors)
+
+        return attrs
 
     def get_profiles_details(self, obj):
         profile = obj.profile
@@ -612,9 +931,15 @@ class UserCreateSerializer(serializers.ModelSerializer):
             'is_default': profile.is_default
         }
 
+    @transaction.atomic
     def create(self, validated_data):
+
         profile = validated_data.pop('profile')
-        email = validated_data.get('email')
+        emails = validated_data.pop('emails')
+        phone_numbers = validated_data.pop('phone_numbers')
+        addresses = validated_data.pop('addresses')
+
+        validated_data['email'] = emails[0]
 
         validated_data['profile'] = profile
         validated_data['profiles'] = profile.profile_data
@@ -623,12 +948,33 @@ class UserCreateSerializer(serializers.ModelSerializer):
             validated_data.get('status') or 'Active'
         )
 
-        email_prefix = email.split('@')[0] if email else 'user'
+        email_prefix = emails[0].split('@')[0]
         default_password = f'{email_prefix}@123'
 
         user = User(**validated_data)
         user.set_password(default_password)
         user.save()
+
+        for index, email_value in enumerate(emails):
+            UserCommunication.objects.create(
+                user=user,
+                email=email_value,
+                is_primary_email=(index == 0)
+            )
+
+        for index, phone_value in enumerate(phone_numbers):
+            UserCommunication.objects.create(
+                user=user,
+                phone=phone_value,
+                is_primary_phone=(index == 0)
+            )
+
+        for index, address_data in enumerate(addresses):
+            UserAddress.objects.create(
+                user=user,
+                is_primary=(index == 0),
+                **address_data
+            )
 
         try:
             send_mail(
@@ -648,7 +994,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
         return user
 
-#10. User Update Serializer
+#11. User Update Serializer
 class UserUpdateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -694,17 +1040,41 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         }
     )
 
+    emails = serializers.ListField(
+        child=serializers.EmailField(),
+        required=False,
+        write_only=True,
+        allow_empty=False
+    )
+
+    phone_numbers = serializers.ListField(
+        child=serializers.CharField(
+            max_length=15,
+            trim_whitespace=True
+        ),
+        required=False,
+        write_only=True,
+        allow_empty=False
+    )
+
+    addresses = UserAddressSerializer(
+        many=True,
+        required=False,
+        write_only=True,
+        allow_empty=False
+    )
+
     created_by = UserAuditSerializer(read_only=True)
     modified_by = UserAuditSerializer(read_only=True)
 
     class Meta:
         model = User
         fields = [
-            'id', 'first_name', 'last_name', 'email', 'username',
+            'id', 'first_name', 'last_name', 'email', 'emails',
+            'phone_numbers', 'addresses', 'username',
             'profiles', 'password', 'action',
             'date_of_birth', 'gender', 'nationality', 'country',
-            'image', 'blood_group', 'phone', 'permanent_address',
-            'current_address', 'emergency_contact_name',
+            'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number', 'emergency_contact_relationship',
             'status',
             'created_by', 'modified_by',
@@ -723,7 +1093,6 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_request_data(self, data):
-
         if not isinstance(data, dict):
             raise serializers.ValidationError(
                 'Invalid request data. Expected a JSON object.'
@@ -761,6 +1130,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
                 restricted_fields = {
                     'email': 'Email',
+                    'emails': 'Email',
                     'profiles': 'Profile',
                     'status': 'Status',
                     'date_of_birth': 'Date of birth',
@@ -769,15 +1139,18 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
                 errors = {}
 
-                for field, field_name in restricted_fields.items():
+                for field in restricted_fields:
                     if field in self.initial_data:
-                        errors[field] = (
-                            f'You cannot change your own {field_name}. '
-                            'Only Admin and Super Admin can change this field.'
-                        )
+                        errors[field] = 'You do not have permission.'
 
                 if errors:
                     raise serializers.ValidationError(errors)
+
+        if 'emails' in attrs and 'email' in attrs:
+            if attrs['emails'][0] != attrs['email']:
+                raise serializers.ValidationError({
+                    'email': 'Email must match the first email in the emails list.'
+                })
 
         return attrs
 
@@ -788,37 +1161,219 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 'Email must contain only lowercase letters.'
             )
 
-        if User.objects.filter(email__iexact=value).exclude(
-            pk=self.instance.pk
-        ).exists():
+        queryset = User.objects.filter(email__iexact=value)
+
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+
+        if queryset.exists():
             raise serializers.ValidationError(
                 'A user with this email already exists.'
             )
 
+        communication_queryset = UserCommunication.objects.filter(
+            email__iexact=value
+        )
+
+        if self.instance:
+            communication_queryset = communication_queryset.exclude(
+                user=self.instance
+            )
+
+            if UserCommunication.objects.filter(
+                user=self.instance,
+                email__iexact=value,
+                is_primary_email=False
+            ).exists():
+                raise serializers.ValidationError(
+                    'This email is already registered in another email entry.'
+                )
+
+        if communication_queryset.exists():
+            raise serializers.ValidationError(
+                'This email is already registered.'
+            )
+
         return value
 
+    def validate_emails(self, value):
+
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError(
+                'Duplicate emails are not allowed.'
+            )
+
+        for email in value:
+
+            if email != email.lower():
+                raise serializers.ValidationError(
+                    'All emails must contain only lowercase letters.'
+                )
+
+            user_queryset = User.objects.filter(
+                email__iexact=email
+            )
+
+            communication_queryset = UserCommunication.objects.filter(
+                email__iexact=email
+            )
+
+            if self.instance:
+                user_queryset = user_queryset.exclude(
+                    pk=self.instance.pk
+                )
+
+                communication_queryset = communication_queryset.exclude(
+                    user=self.instance
+                )
+
+            if user_queryset.exists() or communication_queryset.exists():
+                raise serializers.ValidationError(
+                    f'The email {email} is already registered.'
+                )
+
+        return value
+
+    def validate_phone_numbers(self, value):
+
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError(
+                'Duplicate phone numbers are not allowed.'
+            )
+
+        for phone in value:
+
+            if not phone.lstrip('+').isdigit():
+                raise serializers.ValidationError(
+                    'Phone numbers must contain only digits and an optional leading +.'
+                )
+
+            if len(phone.lstrip('+')) < 7:
+                raise serializers.ValidationError(
+                    'Phone number must contain at least 7 digits.'
+                )
+
+        return value
+
+    @transaction.atomic
     def update(self, instance, validated_data):
 
-        profile = validated_data.pop('profile', serializers.empty)
+        profile = validated_data.pop(
+            'profile',
+            serializers.empty
+        )
 
         password = validated_data.pop('password', None)
 
+        emails = validated_data.pop(
+            'emails',
+            serializers.empty
+        )
+
+        phone_numbers = validated_data.pop(
+            'phone_numbers',
+            serializers.empty
+        )
+
+        addresses = validated_data.pop(
+            'addresses',
+            serializers.empty
+        )
+
         if profile is not serializers.empty:
             instance.profile = profile
-
-            if profile is not None:
-                validated_data['profiles'] = profile.profile_data
-            else:
-                validated_data['profiles'] = {
-                    'role': 'Standard'
-                }
+            validated_data['profiles'] = profile.profile_data
 
         if password:
             instance.set_password(password)
 
+        # Replace email entries without deleting phone entries.
+        if emails is not serializers.empty:
+
+            instance.email = emails[0]
+
+            UserCommunication.objects.filter(
+                user=instance,
+                email__isnull=False
+            ).update(
+                email=None,
+                is_primary_email=False
+            )
+
+            UserCommunication.objects.filter(
+                user=instance,
+                email__isnull=True,
+                phone__isnull=True
+            ).delete()
+
+            for index, email_value in enumerate(emails):
+                UserCommunication.objects.create(
+                    user=instance,
+                    email=email_value,
+                    is_primary_email=(index == 0)
+                )
+
+        elif 'email' in validated_data:
+
+            primary_email = validated_data['email']
+            instance.email = primary_email
+
+            primary_record = UserCommunication.objects.filter(
+                user=instance,
+                is_primary_email=True
+            ).first()
+
+            if primary_record:
+                primary_record.email = primary_email
+                primary_record.save(update_fields=['email'])
+            else:
+                UserCommunication.objects.create(
+                    user=instance,
+                    email=primary_email,
+                    is_primary_email=True
+                )
+
+        # Replace phone entries without deleting email entries.
+        if phone_numbers is not serializers.empty:
+
+            UserCommunication.objects.filter(
+                user=instance,
+                phone__isnull=False
+            ).update(
+                phone=None,
+                is_primary_phone=False
+            )
+
+            UserCommunication.objects.filter(
+                user=instance,
+                email__isnull=True,
+                phone__isnull=True
+            ).delete()
+
+            for index, phone_value in enumerate(phone_numbers):
+                UserCommunication.objects.create(
+                    user=instance,
+                    phone=phone_value,
+                    is_primary_phone=(index == 0)
+                )
+
+        # Replace addresses when addresses are provided.
+        if addresses is not serializers.empty:
+
+            UserAddress.objects.filter(
+                user=instance
+            ).delete()
+
+            for index, address_data in enumerate(addresses):
+                UserAddress.objects.create(
+                    user=instance,
+                    is_primary=(index == 0),
+                    **address_data
+                )
+
         return super().update(instance, validated_data)
 
-#11. Client List Query Parameter Validation
+#12. Client List Query Parameter Validation
 class ClientListQuerySerializer(serializers.Serializer):
 
     status = serializers.CharField(
@@ -875,7 +1430,7 @@ class ClientListQuerySerializer(serializers.Serializer):
 
         return value
 
-#12. Client Serializer
+#13. Client Serializer
 class ClientSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -902,28 +1457,12 @@ class ClientSerializer(serializers.ModelSerializer):
 
         return super().to_internal_value(data)
 
-#13 New Client Serializer using User model
+#14. New Client Serializer using User model
 class UserClientSerializer(serializers.ModelSerializer):
 
-    address = serializers.CharField(
-        source='permanent_address',
-        required=False,
-        allow_blank=True,
-        allow_null=True,
-        error_messages={
-            'invalid': 'Address must be a valid string.'
-        }
-    )
+    address = serializers.SerializerMethodField()
 
-    contact_no = serializers.CharField(
-        source='phone',
-        required=False,
-        allow_blank=True,
-        allow_null=True,
-        error_messages={
-            'invalid': 'Contact number must be a valid string.'
-        }
-    )
+    contact_no = serializers.SerializerMethodField()
 
     email_id = serializers.EmailField(
         source='email',
@@ -973,6 +1512,34 @@ class UserClientSerializer(serializers.ModelSerializer):
         if self.instance is not None:
             self.fields['email_id'].required = False
 
+    def get_address(self, obj):
+        address = obj.addresses.filter(
+            is_primary=True
+        ).first()
+
+        if not address:
+            return None
+
+        address_parts = [
+            address.address_line_1,
+            address.address_line_2,
+            address.city,
+            address.state,
+            address.country,
+            address.postal_code
+        ]
+
+        return ', '.join(
+            part for part in address_parts if part
+        )
+
+    def get_contact_no(self, obj):
+        communication = obj.communications.filter(
+            is_primary_phone=True
+        ).first()
+
+        return communication.phone if communication else None
+
     def get_profiles(self, obj):
         profile = getattr(obj, 'profile', None)
 
@@ -1011,7 +1578,6 @@ class UserClientSerializer(serializers.ModelSerializer):
                     if field in self.initial_data:
                         errors[field] = (
                             f'You cannot change your own {field_name}. '
-                            'Only Admin and Super Admin can change this field.'
                         )
 
                 if errors:
@@ -1032,7 +1598,7 @@ class UserClientSerializer(serializers.ModelSerializer):
 
         return value
 
-#14. Project Client Details Serializer
+#15. Project Client Details Serializer
 class ProjectClientSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(
         source='email_id',
@@ -1043,20 +1609,20 @@ class ProjectClientSerializer(serializers.ModelSerializer):
         model = Client
         fields = ['id', 'first_name', 'last_name', 'email']
 
-# 15. Client Details Field
+#16. Client Details Field
 class ClientDetailsField(serializers.PrimaryKeyRelatedField):
 
     def to_representation(self, value):
         return ProjectClientSerializer(value).data
 
-# 16. User Client Details Serializer
+# 17. User Client Details Serializer
 class UserClientDetailsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
         fields = ['id', 'first_name', 'last_name', 'email']
 
-# 17. User Client Details Field
+#18. User Client Details Field
 class UserClientDetailsField(serializers.PrimaryKeyRelatedField):
 
     def use_pk_only_optimization(self):
@@ -1065,7 +1631,7 @@ class UserClientDetailsField(serializers.PrimaryKeyRelatedField):
     def to_representation(self, value):
         return UserClientDetailsSerializer(value).data
 
-#18. Project User Details Serializer
+#19. Project User Details Serializer
 class ProjectUserSerializer(serializers.ModelSerializer):
     role = serializers.CharField(source='profile.name', read_only=True)
 
@@ -1080,7 +1646,7 @@ class ProjectUserSerializer(serializers.ModelSerializer):
             'role'
         ]
 
-# 19. Project Attachment Serializer
+#20. Project Attachment Serializer
 class ProjectAttachmentSerializer(serializers.ModelSerializer):
 
     attachment = serializers.SerializerMethodField()
@@ -1112,7 +1678,7 @@ class ProjectAttachmentSerializer(serializers.ModelSerializer):
 
         return None
 
-# 20. Send Project Creation Email Notification to Client
+#21. Send Project Creation Email Notification to Client
 def send_client_project_email(project):
 
     client = project.client or project.user_client
@@ -1158,7 +1724,7 @@ def send_client_project_email(project):
         fail_silently=True
     )
 
-# 21. Send Project Assignment Email Notification to Manager
+#22. Send Project Assignment Email Notification to Manager
 def send_manager_project_email(project):
 
     manager = project.assigned_manager
@@ -1203,7 +1769,7 @@ def send_manager_project_email(project):
         fail_silently=True
     )
 
-#22. Project List Query Parameter Validation
+#23. Project List Query Parameter Validation
 class ProjectListQuerySerializer(serializers.Serializer):
 
     status = serializers.CharField(
@@ -1340,7 +1906,7 @@ class ProjectListQuerySerializer(serializers.Serializer):
 
         return value
 
-#23. Project Task List Query Parameter Validation
+#24. Project Task List Query Parameter Validation
 class ProjectTaskListQuerySerializer(serializers.Serializer):
 
     project_id = serializers.CharField(
@@ -1371,7 +1937,7 @@ class ProjectTaskListQuerySerializer(serializers.Serializer):
             raise serializers.ValidationError('Invalid developer_id.')
         return value
 
-# 24. Project Serializer
+#25. Project Serializer
 class ProjectTypeRelatedField(serializers.RelatedField):
 
     default_error_messages = {
@@ -1415,7 +1981,7 @@ class ProjectTypeRelatedField(serializers.RelatedField):
     def to_representation(self, value):
         return value.name
 
-#25. ProjectSerializer
+#26. ProjectSerializer
 class ProjectSerializer(serializers.ModelSerializer):
 
     client_id = ClientDetailsField(
@@ -1797,10 +2363,12 @@ class ProjectSerializer(serializers.ModelSerializer):
                 'All attachment IDs must be positive integers.'
             )
 
+        attachments = self.instance.attachments.filter(
+            id__in=ids
+        )
+
         existing_ids = set(
-            self.instance.attachments.filter(
-                id__in=ids
-            ).values_list('id', flat=True)
+            attachments.values_list('id', flat=True)
         )
 
         invalid_ids = set(ids) - existing_ids
@@ -1808,6 +2376,51 @@ class ProjectSerializer(serializers.ModelSerializer):
         if invalid_ids:
             raise serializers.ValidationError(
                 f'Invalid attachment IDs: {list(invalid_ids)}'
+            )
+
+        request = self.context.get('request')
+
+        if not request or not request.user.is_authenticated:
+            raise serializers.ValidationError(
+                'You do not have permission to delete attachments.'
+            )
+
+        user = request.user
+        role = user.profile.name if user.profile else ''
+
+        if role == 'Super Admin':
+            return ids
+
+        elif role == 'Admin':
+
+            if self.instance.created_by_id != user.id:
+                raise serializers.ValidationError(
+                    'You can only delete attachments from projects created by you.'
+                )
+
+            super_admin_attachments = attachments.filter(
+                uploaded_by__profile__name__iexact='Super Admin'
+            )
+
+            if super_admin_attachments.exists():
+                raise serializers.ValidationError(
+                    'You cannot delete attachments uploaded by Super Admin.'
+                )
+
+        elif role == 'Manager':
+
+            unauthorized_attachments = attachments.exclude(
+                uploaded_by=user
+            )
+
+            if unauthorized_attachments.exists():
+                raise serializers.ValidationError(
+                    'You can only delete attachments uploaded by you.'
+                )
+
+        else:
+            raise serializers.ValidationError(
+                'You do not have permission to delete attachments.'
             )
 
         return ids
@@ -1873,8 +2486,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         return instance
 
-#26 Project Mapping Serializer
-
+#27 Project Mapping Serializer
 class ProjectMappingSerializer(serializers.ModelSerializer):
 
     project = serializers.PrimaryKeyRelatedField(
@@ -2230,8 +2842,7 @@ class ProjectMappingSerializer(serializers.ModelSerializer):
 
         return data
 
-
-#27. Manager Details Serializer
+#28. Manager Details Serializer
 class ManagerSerializer(serializers.ModelSerializer):
     role = serializers.SerializerMethodField()
 
@@ -2256,7 +2867,7 @@ class ManagerSerializer(serializers.ModelSerializer):
 
         return None
 
-#.28 Task User Related Field
+#.29 Task User Related Field
 class TaskUserRelatedField(serializers.PrimaryKeyRelatedField):
 
     def use_pk_only_optimization(self):
@@ -2272,7 +2883,7 @@ class TaskUserRelatedField(serializers.PrimaryKeyRelatedField):
 
         return ManagerSerializer(value).data
 
-#29. User Profile Details Serializer
+#30. User Profile Details Serializer
 class ProfileSerializer(serializers.ModelSerializer):
     role = serializers.CharField(source='name', read_only=True)
 
@@ -2280,7 +2891,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = Profile
         fields = ['id', 'role', 'is_default']
 
-#30. Profile Create, Update and Validation Serializer
+#31. Profile Create, Update and Validation Serializer
 class ProfileCRUDSerializer(serializers.ModelSerializer):
 
     role = serializers.CharField(
@@ -2330,6 +2941,12 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
                 "Role must contain only alphabetic characters."
             )
 
+        # Check whether profile role is already updated
+        if self.instance and value.lower() == self.instance.name.lower():
+            raise serializers.ValidationError(
+                "Profile is already updated."
+            )
+
         if value.lower() in [
             role.lower() for role in Profile.DEFAULT_PROFILES
         ]:
@@ -2358,7 +2975,8 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
         return Profile.objects.create(
             name=role,
             profile_data={"role": role},
-            is_default=True
+            is_default=True,
+            created_by=validated_data.get('created_by')
         )
 
     # Update Custom Profile
@@ -2372,11 +2990,14 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
             "role": role
         }
 
+        if 'modified_by' in validated_data:
+            instance.modified_by = validated_data['modified_by']
+
         instance.save()
 
         return instance
 
-# 31.Profile Role Query Parameter Validation
+#32.Profile Role Query Parameter Validation
 class ProfileRoleQuerySerializer(serializers.Serializer):
 
     role = serializers.CharField(
@@ -2403,7 +3024,7 @@ class ProfileRoleQuerySerializer(serializers.Serializer):
 
         return data
 
-#32. Profile Detail Action Validation
+#33. Profile Detail Action Validation
 class ProfileDetailActionSerializer(serializers.Serializer):
 
     pk = serializers.CharField(
@@ -2452,7 +3073,7 @@ class ProfileDetailActionSerializer(serializers.Serializer):
 
         return attrs
 
-# 33.Profile Users Query Parameter Validation
+#34.Profile Users Query Parameter Validation
 class ProfileUsersQuerySerializer(serializers.Serializer):
 
     role = serializers.CharField(
@@ -2476,7 +3097,7 @@ class ProfileUsersQuerySerializer(serializers.Serializer):
                 'Profile does not exist.'
             )
 
-# 34. Project Task Serializer
+#35. Project Task Serializer
 class ProjectTaskStatusField(serializers.Field):
 
     default_error_messages = {
@@ -2532,7 +3153,7 @@ class ProjectTaskStatusField(serializers.Field):
 
         return None
 
-#35 ProjectTaskSerializer
+#36 ProjectTaskSerializer
 class ProjectTaskSerializer(serializers.ModelSerializer):
 
     action = serializers.CharField(
@@ -2593,6 +3214,16 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
         }
     )
 
+    description = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        error_messages={
+            'invalid': 'Description must be a valid string.',
+            'null': 'Description cannot be null.'
+        }
+    )
+
     completion_date = serializers.DateField(
         required=False,
         allow_null=True,
@@ -2640,6 +3271,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
             'id',
             'action',
             'task_title',
+            'description',
             'project',
             'project_id',
             'developers',
@@ -2798,6 +3430,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
         action = attrs.get('action')
 
         if action is not None:
+
             action = action.strip().lower()
 
             if action != 'delete':
@@ -2817,12 +3450,110 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
             profile = getattr(user, 'profile', None)
             role = profile.name if profile else ''
 
+            # Creator-based update permissions
+            if self.instance:
+
+                creator = self.instance.created_by
+
+                creator_profile = (
+                    getattr(creator, 'profile', None)
+                    if creator else None
+                )
+
+                creator_role = (
+                    creator_profile.name
+                    if creator_profile else ''
+                )
+
+                full_access = False
+                allowed_fields = None
+
+                # Super Admin: Full access to every task
+                if role == 'Super Admin':
+
+                    full_access = True
+
+                # Admin: Full access to Admin, Manager and TL tasks
+                elif role == 'Admin':
+
+                    if creator_role in [
+                        'Admin',
+                        'Manager',
+                        'Team Leader'
+                    ]:
+                        full_access = True
+
+                    else:
+                        allowed_fields = {
+                            'description',
+                            'task_status'
+                        }
+
+                # Manager: Full access to Manager and TL tasks
+                elif role == 'Manager':
+
+                    if creator_role in [
+                        'Manager',
+                        'Team Leader'
+                    ]:
+                        full_access = True
+
+                    else:
+                        allowed_fields = {
+                            'description',
+                            'task_status'
+                        }
+
+                # Team Leader: Only own-created tasks
+                elif role == 'Team Leader':
+
+                    if user.id == self.instance.created_by_id:
+
+                        full_access = True
+
+                    else:
+
+                        raise serializers.ValidationError({
+                            'error': 'You do not have permission.'
+                        })
+
+                # Developer: Only task status
+                elif role == 'Developer':
+
+                    allowed_fields = {
+                        'task_status'
+                    }
+
+                else:
+
+                    raise serializers.ValidationError({
+                        'error': 'You do not have permission.'
+                    })
+
+                # Check restricted fields
+                if not full_access:
+
+                    provided_fields = set(request.data.keys())
+
+                    provided_fields.discard('action')
+
+                    invalid_fields = (
+                        provided_fields - allowed_fields
+                    )
+
+                    if invalid_fields:
+
+                        raise serializers.ValidationError({
+                            'error': 'You do not have permission.',
+                            'invalid_fields': sorted(invalid_fields)
+                        })
+
             project = attrs.get(
                 'project',
                 self.instance.project if self.instance else None
             )
 
-            if role == 'Admin' and project:
+            if role == 'Admin' and project and self.instance is None:
 
                 if (
                     project.created_by
@@ -2830,7 +3561,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                     and project.created_by.profile.name.strip().lower() == 'super admin'
                 ):
                     raise serializers.ValidationError({
-                        'project_id': 'You cannot access projects created by Super Admin.'
+                        'project_id': 'You cannot create tasks in projects created by Super Admin.'
                     })
 
             if role == 'Manager' and self.instance is None:
@@ -2842,48 +3573,29 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
             if role == 'Team Leader':
 
-                if self.instance is None:
+                mapping = ProjectMapping.objects.filter(
+                    project=project,
+                    assign_to=user
+                ).first()
 
-                    if project and not ProjectMapping.objects.filter(
-                        project=project,
-                        assign_to=user
-                    ).exists():
-                        raise serializers.ValidationError({
-                            'project_id': 'You can create tasks only in projects assigned to you.'
-                        })
+                if not mapping:
+                    raise serializers.ValidationError({
+                        'project_id': 'You can create tasks only in projects assigned to you.'
+                    })
 
-                    if not attrs.get('developers'):
-                        raise serializers.ValidationError({
-                            'developers': 'Please assign at least one Developer to the task.'
-                        })
+                if self.instance is None and not attrs.get('developers'):
+                    raise serializers.ValidationError({
+                        'developers': 'Please assign at least one Developer to the task.'
+                    })
 
                 developer = attrs.get('developers')
 
-                if developer and project:
-
-                    mapping = ProjectMapping.objects.filter(
-                        project=project,
-                        assign_to=user
-                    ).first()
-
-                    assigned_developer_ids = []
-
-                    if mapping:
-                        assignments = mapping.developer_assignments or {}
-                        assigned_developer_ids = assignments.get(
-                            str(user.id),
-                            []
-                        )
-
-                    assigned_developer_ids = [
-                        int(developer_id)
-                        for developer_id in assigned_developer_ids
-                    ]
-
-                    if developer.id not in assigned_developer_ids:
-                        raise serializers.ValidationError({
-                            'developers': 'Developer is not assigned to you in this project.'
-                        })
+                if developer and not mapping.developers.filter(
+                    id=developer.id
+                ).exists():
+                    raise serializers.ValidationError({
+                        'developers': 'Developer is not assigned to this project.'
+                    })
 
                 if attrs.get('team_leader'):
                     raise serializers.ValidationError({
@@ -2937,7 +3649,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
         return data
 
-# 36. Task Comment Serializer
+#37. Task Comment Serializer
 class TaskCommentSerializer(serializers.ModelSerializer):
 
     task_id = serializers.PrimaryKeyRelatedField(
@@ -3002,7 +3714,7 @@ class TaskCommentSerializer(serializers.ModelSerializer):
 
         return attrs
 
-#37. Restore IDs Validation Serializer
+#38. Restore IDs Validation Serializer
 class RestoreIDsSerializer(serializers.Serializer):
 
     ids = serializers.JSONField(required=False)
@@ -3061,7 +3773,7 @@ class RestoreIDsSerializer(serializers.Serializer):
 
         return attrs
 
-#38.Task Comment List Query Parameter Validation
+#39.Task Comment List Query Parameter Validation
 class TaskCommentListQuerySerializer(serializers.Serializer):
 
     task_id = serializers.CharField(
@@ -3078,8 +3790,7 @@ class TaskCommentListQuerySerializer(serializers.Serializer):
             raise serializers.ValidationError('Invalid task_id.')
         return value
 
-# 39. Master Data CRUD Base Serializer
-# 39. Master Data CRUD Base Serializer
+# 40. Master Data CRUD Base Serializer
 class MasterDataCRUDSerializer(serializers.ModelSerializer):
 
     name = serializers.CharField(
@@ -3165,25 +3876,25 @@ class MasterDataCRUDSerializer(serializers.ModelSerializer):
 
         return data
 
-# 40. Project Type CRUD Serializer
+#41. Project Type CRUD Serializer
 class ProjectTypeCRUDSerializer(MasterDataCRUDSerializer):
 
     class Meta(MasterDataCRUDSerializer.Meta):
         model = ProjectType
 
-# 41. Project Status CRUD Serializer
+#42. Project Status CRUD Serializer
 class ProjectStatusCRUDSerializer(MasterDataCRUDSerializer):
 
     class Meta(MasterDataCRUDSerializer.Meta):
         model = ProjectStatus
 
-# 42. Task Status CRUD Serializer
+#43. Task Status CRUD Serializer
 class TaskStatusCRUDSerializer(MasterDataCRUDSerializer):
 
     class Meta(MasterDataCRUDSerializer.Meta):
         model = TaskStatus
 
-#43 ProjectPercentageSerializer
+#44. ProjectPercentageSerializer
 class ProjectPercentageSerializer(serializers.ModelSerializer):
 
     project_id = serializers.IntegerField(source='id', read_only=True)
@@ -3218,8 +3929,7 @@ class ProjectPercentageSerializer(serializers.ModelSerializer):
             2
         )
 
-#44 ProjectSubTaskSerializer
-
+#45. ProjectSubTaskSerializer
 class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
     action = serializers.CharField(
@@ -3491,12 +4201,101 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                     'task_id': 'Only Team Leaders can create SubTasks.'
                 })
 
+            # UPDATE PERMISSIONS
+            if self.instance is not None:
+
+                incoming_fields = set(self.initial_data.keys())
+
+                if role == 'Super Admin':
+                    pass
+
+                elif role == 'Admin':
+
+                    creator_profile = (
+                        self.instance.created_by.profile
+                        if self.instance.created_by else None
+                    )
+
+                    creator_role = (
+                        creator_profile.name
+                        if creator_profile else ''
+                    )
+
+                    if creator_role == 'Super Admin':
+                        raise serializers.ValidationError({
+                            'error': (
+                                'You cannot update Super Admin-created SubTasks.'
+                            )
+                        })
+
+                elif role == 'Manager':
+
+                    # Own-created SubTasks: All fields
+                    if self.instance.created_by_id != user.id:
+
+                        # Other-created SubTasks: Assigned Project Manager only
+                        if (
+                            self.instance.task.project.assigned_manager_id
+                            != user.id
+                        ):
+                            raise serializers.ValidationError({
+                                'error': (
+                                    'You can update only SubTasks '
+                                    'in your assigned projects.'
+                                )
+                            })
+
+                        # Only Task Status allowed
+                        allowed_fields = {'task_status'}
+
+                        if not incoming_fields.issubset(allowed_fields):
+                            raise serializers.ValidationError({
+                                'error': (
+                                    'You can update only Task Status '
+                                    'of this SubTask.'
+                                )
+                            })
+
+                elif role == 'Team Leader':
+
+                    if self.instance.created_by_id != user.id:
+                        raise serializers.ValidationError({
+                            'error': (
+                                'You can update only SubTasks created by you.'
+                            )
+                        })
+
+                elif role == 'Developer':
+
+                    if self.instance.developer_id != user.id:
+                        raise serializers.ValidationError({
+                            'error': (
+                                'You can update only SubTasks assigned to you.'
+                            )
+                        })
+
+                    # Only Task Status allowed
+                    allowed_fields = {'task_status'}
+
+                    if not incoming_fields.issubset(allowed_fields):
+                        raise serializers.ValidationError({
+                            'error': (
+                                'You can update only Task Status '
+                                'of your assigned SubTask.'
+                            )
+                        })
+
+                else:
+                    raise serializers.ValidationError({
+                        'error': 'You do not have permission to update this SubTask.'
+                    })
+
             if task:
 
                 project = task.project
 
-                # Admin cannot access Super Admin-created projects
-                if role == 'Admin':
+                # Admin cannot create SubTasks in Super Admin-created projects
+                if role == 'Admin' and self.instance is None:
 
                     if (
                         project.created_by
@@ -3505,7 +4304,7 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                     ):
                         raise serializers.ValidationError({
                             'task_id': (
-                                'You cannot create or update SubTasks '
+                                'You cannot create SubTasks '
                                 'in Super Admin projects.'
                             )
                         })
@@ -3532,8 +4331,19 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                     if not is_mapped:
                         raise serializers.ValidationError({
                             'task_id': (
-                                'You can create or update SubTasks '
+                                'You can create SubTasks '
                                 'only in your mapped projects.'
+                            )
+                        })
+
+                    # Team Leader can create SubTasks only in own Tasks
+                    if not task.team_leader.filter(
+                        id=user.id
+                    ).exists():
+                        raise serializers.ValidationError({
+                            'task_id': (
+                                'You can create SubTasks only '
+                                'in your assigned tasks.'
                             )
                         })
 
@@ -3554,25 +4364,7 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
                 is_developer_assigned = False
 
-                if mapping and role == 'Team Leader':
-
-                    assignments = mapping.developer_assignments or {}
-
-                    assigned_developer_ids = assignments.get(
-                        str(user.id),
-                        []
-                    )
-
-                    assigned_developer_ids = [
-                        int(developer_id)
-                        for developer_id in assigned_developer_ids
-                    ]
-
-                    is_developer_assigned = (
-                        developer.id in assigned_developer_ids
-                    )
-
-                elif mapping:
+                if mapping:
 
                     is_developer_assigned = mapping.developers.filter(
                         id=developer.id
@@ -3580,12 +4372,89 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
                 if not is_developer_assigned:
                     raise serializers.ValidationError({
-                        'developer': (
-                            'Developer is not assigned to you in this project.'
-                            if role == 'Team Leader'
-                            else 'Developer is not assigned to this project.'
-                        )
+                        'developer': 'Developer is not assigned to this project.'
                     })
 
         return attrs
 
+#46. UserCommunicationSerializer
+class UserCommunicationSerializer(serializers.ModelSerializer):
+
+    email = serializers.EmailField(
+        required=False,
+        allow_null=True,
+        allow_blank=False,
+        error_messages={
+            'invalid': 'Enter a valid email address.',
+            'blank': 'Email cannot be blank.',
+            'null': 'Email cannot be null.'
+        }
+    )
+
+    phone = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=False,
+        max_length=15,
+        error_messages={
+            'blank': 'Phone number cannot be blank.',
+            'null': 'Phone number cannot be null.',
+            'max_length': 'Phone number cannot exceed 15 characters.'
+        }
+    )
+
+    class Meta:
+        model = UserCommunication
+        fields = [
+            'id',
+            'email',
+            'phone',
+            'is_primary_email',
+            'is_primary_phone'
+        ]
+        read_only_fields = [
+            'id',
+            'is_primary_email',
+            'is_primary_phone'
+        ]
+
+    def validate_email(self, value):
+        if value is not None:
+            if value != value.lower():
+                raise serializers.ValidationError(
+                    'Email must contain only lowercase letters.'
+                )
+
+        return value
+
+    def validate_phone(self, value):
+        if value is not None:
+            value = value.strip()
+
+            if not value:
+                raise serializers.ValidationError(
+                    'Phone number cannot be blank.'
+                )
+
+            if not value.lstrip('+').isdigit():
+                raise serializers.ValidationError(
+                    'Phone number must contain only digits and an optional leading +.'
+                )
+
+            if len(value.lstrip('+')) < 7:
+                raise serializers.ValidationError(
+                    'Phone number must contain at least 7 digits.'
+                )
+
+        return value
+
+    def validate(self, attrs):
+        email = attrs.get('email')
+        phone = attrs.get('phone')
+
+        if not email and not phone:
+            raise serializers.ValidationError(
+                'At least one email or phone number is required.'
+            )
+
+        return attrs

@@ -1,7 +1,7 @@
 
 from django.urls import path
-from .views import CommonMassAPIView
-
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 
 from .views import (
     UserListCreateAPIView,
@@ -36,15 +36,23 @@ from .views import (
     ProjectMappingListCreateAPIView,
     ProjectSubTaskListCreateAPIView,
     CommonMassAPIView
-
 )
 
-from .exceptions import invalid_api_url
+
+@csrf_exempt
+def invalid_api_url(request, invalid_path=''):
+    return JsonResponse(
+        {
+            "error": "Invalid API URL.",
+            "message": "The requested API endpoint does not exist."
+        },
+        status=404
+    )
 
 
 urlpatterns = [
 
-    # User CRUD APIs (User and Client)
+    # User CRUD APIs
     path(
         'users/',
         UserListCreateAPIView.as_view(),
@@ -178,11 +186,12 @@ urlpatterns = [
         name='profile-list'
     ),
     path(
-        'profiles/<str:pk>/',
-        ProfileDetailAPIView.as_view(),
+        'profiles/<int:pk>/',
+        ProfileListAPIView.as_view(),
         name='profile-detail'
     ),
 
+    # Client Restore APIs
     path(
         'clients/restore/',
         ClientRestoreAPIView.as_view(),
@@ -194,6 +203,7 @@ urlpatterns = [
         name='client-restore-detail'
     ),
 
+    # Client CRUD APIs
     path(
         'clients/',
         ClientListCreateAPIView.as_view(),
@@ -248,7 +258,14 @@ urlpatterns = [
         name='common-mass'
     ),
 
-    # Invalid API URL
+    # Invalid Root URL
+    path(
+        '',
+        invalid_api_url,
+        name='invalid-root-url'
+    ),
+
+    # Invalid API URL - Catch All Methods
     path(
         '<path:invalid_path>',
         invalid_api_url,

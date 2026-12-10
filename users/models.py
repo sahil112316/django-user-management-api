@@ -30,9 +30,6 @@ class User(AbstractUser, BaseModel):
     country = models.CharField(max_length=50, null=True, blank=True)
     image = models.ImageField(upload_to='profile_images/', null=True, blank=True)
     blood_group = models.CharField(max_length=3, choices=[('A+', 'A+'), ('A-', 'A-'), ('B+', 'B+'), ('B-', 'B-'), ('AB+', 'AB+'), ('AB-', 'AB-'), ('O+', 'O-')], null=True, blank=True)
-    phone = models.CharField(max_length=15, null=True, blank=True)
-    permanent_address = models.TextField(null=True, blank=True)
-    current_address = models.TextField(null=True, blank=True)
     emergency_contact_name = models.CharField(max_length=100, null=True, blank=True)
     emergency_contact_number = models.CharField(max_length=15, null=True, blank=True)
     emergency_contact_relationship = models.CharField(max_length=50, null=True, blank=True)
@@ -43,7 +40,6 @@ class User(AbstractUser, BaseModel):
     is_otp_used = models.BooleanField(default=False)
     otp_expires_at = models.DateTimeField(null=True, blank=True)
     otp_request_timestamps = models.JSONField(default=list, null=True, blank=True)
-
 #Client Model   
 class Client(BaseModel):
 
@@ -129,6 +125,7 @@ class ProjectTask(BaseModel):
     completion_date = models.DateField(null=True, blank=True)
     deadline_date = models.DateField()
     task_status = models.CharField(max_length=100, default='Pending')
+    description = models.TextField(null=True, blank=True)
     is_deleted = models.BooleanField(default=False)
 
     class Meta:
@@ -177,52 +174,27 @@ class TaskComment(BaseModel):
 
 # . Profile QuerySet
 class ProfileQuerySet(models.QuerySet):
+    pass
+# Profile Model
 
-    def delete(self):
-        default_profiles = self.filter(is_default=True)
-
-        if default_profiles.exists():
-            raise models.ProtectedError("Default profiles cannot be deleted.", list(default_profiles))
-
-        return super().delete()
-
-    def update(self, **kwargs):
-        if self.filter(is_default=True).exists():
-            raise models.ProtectedError("Default profiles cannot be updated.", list(self.filter(is_default=True)))
-
-        return super().update(**kwargs)
-
-#  Profile Model
 class Profile(BaseModel):
 
     DEFAULT_PROFILES = ['Super Admin','Admin','Manager','Team Leader','Developer','Human Resource',]
+
     name = models.CharField(max_length=100, unique=True)
     profile_data = models.JSONField(default=get_default_profile, blank=True)
     description = models.TextField(null=True, blank=True)
-    status = models.CharField(max_length=10, choices=[('Active', 'Active'), ('Inactive', 'Inactive')], default='Active')
+    status = models.CharField(
+        max_length=10,
+        choices=[('Active', 'Active'), ('Inactive', 'Inactive')],
+        default='Active'
+    )
     is_default = models.BooleanField(default=False)
+
     objects = ProfileQuerySet.as_manager()
-
-    def save(self, *args, **kwargs):
-
-        if self.pk:
-            old_profile = Profile.objects.filter(pk=self.pk).first()
-
-            if old_profile and old_profile.is_default:
-                raise models.ProtectedError("Default profiles cannot be updated.", [old_profile])
-
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-
-        if self.is_default:
-            raise models.ProtectedError("Default profiles cannot be deleted.", [self])
-
-        return super().delete(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} - {self.profile_data.get('role', self.name)}"
-
 
 
 # Project SubTask Model
@@ -241,3 +213,58 @@ class ProjectSubTask(BaseModel):
 
     def __str__(self):
         return self.sub_task_title
+
+
+class UserCommunication(BaseModel):
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='communications'
+    )
+    email = models.EmailField(null=True, blank=True)
+    phone = models.CharField(max_length=15, null=True, blank=True)
+    is_primary_email = models.BooleanField(default=False)
+    is_primary_phone = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'user_communication'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=models.Q(is_primary_email=True),
+                name='unique_primary_email_per_user'
+            ),
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=models.Q(is_primary_phone=True),
+                name='unique_primary_phone_per_user'
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.email or self.phone}"
+
+class UserAddress(BaseModel):
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='addresses')
+    address_line_1 = models.CharField(max_length=255)
+    address_line_2 = models.CharField(max_length=255, null=True, blank=True)
+    city = models.CharField(max_length=100)
+    state = models.CharField(max_length=100)
+    country = models.CharField(max_length=100)
+    postal_code = models.CharField(max_length=20)
+    is_primary = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'user_address'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=models.Q(is_primary=True),
+                name='unique_primary_address_per_user'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.city} - {self.country}"
