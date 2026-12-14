@@ -64,15 +64,12 @@ from .serializers import (
 )
 
 # 1 Pagination Configuration
-
 class ClientPagination(PageNumberPagination):
     page_size = 150
     page_size_query_param = 'page_size'
     max_page_size = 100
 
 # 2. User List, Search, Filters, Pagination and Create API
-
-
 class UserListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -198,8 +195,8 @@ class UserListCreateAPIView(APIView):
         # Nationality Filter
         if nationality:
             users = users.filter(
-                nationality__icontains=nationality
-            )
+                addresses__nationality__icontains=nationality
+            ).distinct()
 
         # Date of Birth Range Filter
         if date_from:
@@ -320,9 +317,7 @@ class UserListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-
 #3 Available Team Leaders List API
-
 class AvailableTeamLeadersAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -436,7 +431,6 @@ class AvailableTeamLeadersAPIView(APIView):
         )
 
 #4.User Retrieve, Update, Partial Update and Soft Delete API
-
 class UserDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -681,7 +675,6 @@ class UserDetailAPIView(APIView):
         )
 
 # 5. User JSON Profile Configuration API
-
 class UserProfileDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = []
@@ -731,7 +724,6 @@ class UserProfileDetailAPIView(APIView):
         )
 
 # 6. User Login and JWT Authentication API
-
 class LoginAPIView(APIView):
     renderer_classes = [JSONRenderer]
     permission_classes = [AllowAny]
@@ -746,7 +738,6 @@ class LoginAPIView(APIView):
         )
 
 # 7.Send Verification OTP API
-
 class SendOTPAPIView(APIView):
     renderer_classes = [JSONRenderer]
     permission_classes = [AllowAny]
@@ -787,7 +778,6 @@ class SendOTPAPIView(APIView):
         )
 
 # 8. Verify OTP API
-
 class VerifyOTPAPIView(APIView):
     renderer_classes = [JSONRenderer]
     permission_classes = [AllowAny]
@@ -828,7 +818,6 @@ class VerifyOTPAPIView(APIView):
         )
 
 # 9. Forgot Password and Send OTP API
-
 class ForgotPasswordAPIView(APIView):
     renderer_classes = [JSONRenderer]
     permission_classes = [AllowAny]
@@ -875,7 +864,6 @@ class ForgotPasswordAPIView(APIView):
         )
 
 # 10. Reset Password API
-
 class ResetPasswordAPIView(APIView):
     renderer_classes = [JSONRenderer]
     permission_classes = [AllowAny]
@@ -916,7 +904,6 @@ class ResetPasswordAPIView(APIView):
         )
 
 # 11. Client List, Search, Filters, Pagination and Create API
-
 class ClientListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -1019,7 +1006,6 @@ class ClientListCreateAPIView(APIView):
         )
 
 # 12. Retrieve, Update and Soft Delete Client API
-
 class ClientDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -1074,7 +1060,6 @@ class ClientDetailAPIView(APIView):
         return Response(serializer.data)
 
 #13. Project List, Search, Filters, Pagination and Create API
-
 class ProjectListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -1509,9 +1494,7 @@ class ProjectListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-
 # 14.Project Retrieve, Update, Partial Update and Soft Delete API
-
 class ProjectDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -1836,21 +1819,9 @@ class ProfileListAPIView(APIView):
             ''
         )
 
-        creator = profile.created_by
-
-        if not creator:
-            return False
-
-        creator_role = getattr(
-            getattr(creator, 'profile', None),
-            'name',
-            ''
-        )
-
-        # Super Admin can manage profiles created by
-        # Super Admin or Admin
+        # Super Admin can manage any profile
         if user_role == 'Super Admin':
-            return creator_role in ['Super Admin', 'Admin']
+            return True
 
         # Admin can manage only profiles created by himself
         if user_role == 'Admin':
@@ -1914,8 +1885,6 @@ class ProfileListAPIView(APIView):
         )
 
     # Create Profile
-    
-# Create Profile
     def post(self, request, pk=None):
 
         if pk is not None:
@@ -1944,7 +1913,6 @@ class ProfileListAPIView(APIView):
             serializer.data,
             status=status.HTTP_201_CREATED
         )
-
 
     # Update Profile
     def put(self, request, pk=None):
@@ -2098,7 +2066,15 @@ class ProfileListAPIView(APIView):
 
         profile_name = profile.name
 
-        profile.delete()
+        try:
+            profile.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    'error': 'This profile is currently in use and cannot be deleted.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         return Response(
             {
@@ -5112,7 +5088,6 @@ class ProjectPercentageAPIView(APIView):
         }, status=status.HTTP_200_OK)
 
 #32.CommonMassAPIView
-
 class CommonMassAPIView(APIView):
 
     renderer_classes = [JSONRenderer]
@@ -5771,89 +5746,6 @@ class CommonMassAPIView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        # ALREADY DELETED USER CHECK
-        if model_name == 'User':
-
-            already_deleted_ids = list(
-                User.objects.filter(
-                    id__in=ids,
-                    is_deleted=True
-                ).values_list('id', flat=True)
-            )
-
-            if already_deleted_ids:
-
-                return Response(
-                    {
-                        'error': (
-                            f'User IDs {already_deleted_ids} '
-                            f'are already deleted.'
-                        )
-                    },
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-        # ALREADY DELETED PROJECT CHECK
-        if model_name == 'Project':
-
-            already_deleted_ids = list(
-                Project.objects.filter(
-                    id__in=ids,
-                    is_deleted=True
-                ).values_list('id', flat=True)
-            )
-
-            if already_deleted_ids:
-
-                return Response(
-                    {'error': 'Project is already deleted.'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-        # ALREADY DELETED PROJECT TASK CHECK
-        if model_name == 'ProjectTask':
-
-            already_deleted_ids = list(
-                ProjectTask.objects.filter(
-                    id__in=ids,
-                    is_deleted=True
-                ).values_list('id', flat=True)
-            )
-
-            if already_deleted_ids:
-
-                return Response(
-                    {
-                        'error': (
-                            f'ProjectTask ID {already_deleted_ids[0]} '
-                            f'is already deleted.'
-                        )
-                    },
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-        # ALREADY DELETED PROJECT SUBTASK CHECK
-        if model_name == 'ProjectSubTask':
-
-            already_deleted_ids = list(
-                ProjectSubTask.objects.filter(
-                    id__in=ids,
-                    is_deleted=True
-                ).values_list('id', flat=True)
-            )
-
-            if already_deleted_ids:
-
-                return Response(
-                    {
-                        'error': (
-                            f'ProjectSubTask ID {already_deleted_ids[0]} '
-                            f'is already deleted.'
-                        )
-                    },
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
         # ACCESSIBLE QUERYSET
         queryset = self.get_accessible_queryset(
             request,
@@ -5868,16 +5760,34 @@ class CommonMassAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        records = list(
-            queryset.filter(id__in=ids).order_by('id')
-        )
-
         model = self.MODEL_CONFIG[model_name]['model']
 
+        # CHECK RECORD EXISTENCE AND DELETE STATUS
+        existing_queryset = model.objects.filter(id__in=ids)
+
+        if model_name == 'User':
+
+            existing_queryset = existing_queryset.filter(
+                is_deleted=False
+            ).exclude(
+                Q(status='Inactive') &
+                Q(profile__name__iexact='Client')
+            )
+
+        elif model_name == 'Client':
+
+            existing_queryset = existing_queryset.filter(
+                status='Active'
+            )
+
+        elif model_name in ['Project', 'ProjectTask', 'ProjectSubTask']:
+
+            existing_queryset = existing_queryset.filter(
+                is_deleted=False
+            )
+
         existing_ids = set(
-            model.objects.filter(
-                id__in=ids
-            ).values_list('id', flat=True)
+            existing_queryset.values_list('id', flat=True)
         )
 
         missing_ids = set(ids) - existing_ids
@@ -5885,9 +5795,15 @@ class CommonMassAPIView(APIView):
         if missing_ids:
 
             return Response(
-                {'error': f'{model_name} ID does not exist.'},
+                {
+                    'error': f'{model_name} ID does not exist.'
+                },
                 status=status.HTTP_404_NOT_FOUND
             )
+
+        records = list(
+            queryset.filter(id__in=ids).order_by('id')
+        )
 
         if len(records) != len(ids):
 

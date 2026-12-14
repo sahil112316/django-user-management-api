@@ -18,6 +18,7 @@ class BaseModel(models.Model):
         abstract = True
 
 #UserModel
+
 class User(AbstractUser, BaseModel):
 
     username = models.CharField(max_length=150, unique=True, null=True, blank=True)
@@ -26,8 +27,6 @@ class User(AbstractUser, BaseModel):
     profile = models.ForeignKey('Profile', on_delete=models.PROTECT, null=True, blank=True, related_name='users')
     date_of_birth = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=10, choices=[('Male', 'Male'), ('Female', 'Female'), ('Other', 'Other')], null=True, blank=True)
-    nationality = models.CharField(max_length=100, null=True, blank=True)
-    country = models.CharField(max_length=50, null=True, blank=True)
     image = models.ImageField(upload_to='profile_images/', null=True, blank=True)
     blood_group = models.CharField(max_length=3, choices=[('A+', 'A+'), ('A-', 'A-'), ('B+', 'B+'), ('B-', 'B-'), ('AB+', 'AB+'), ('AB-', 'AB-'), ('O+', 'O-')], null=True, blank=True)
     emergency_contact_name = models.CharField(max_length=100, null=True, blank=True)
@@ -40,6 +39,7 @@ class User(AbstractUser, BaseModel):
     is_otp_used = models.BooleanField(default=False)
     otp_expires_at = models.DateTimeField(null=True, blank=True)
     otp_request_timestamps = models.JSONField(default=list, null=True, blank=True)
+
 #Client Model   
 class Client(BaseModel):
 
@@ -214,45 +214,57 @@ class ProjectSubTask(BaseModel):
     def __str__(self):
         return self.sub_task_title
 
+# UserCommunication
 
 class UserCommunication(BaseModel):
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name='communications'
-    )
-    email = models.EmailField(null=True, blank=True)
-    phone = models.CharField(max_length=15, null=True, blank=True)
-    is_primary_email = models.BooleanField(default=False)
-    is_primary_phone = models.BooleanField(default=False)
+    COMMUNICATION_TYPE_CHOICES = [('Email', 'Email'),('Phone', 'Phone'),]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='communications')
+    communication_type = models.CharField(
+    max_length=10,
+    choices=COMMUNICATION_TYPE_CHOICES,
+    null=True,
+    blank=True
+)
+    email = models.EmailField(null=True,blank=True)
+    phone = models.CharField(max_length=15,null=True,blank=True)
+    is_primary = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'user_communication'
         constraints = [
             models.UniqueConstraint(
-                fields=['user'],
-                condition=models.Q(is_primary_email=True),
-                name='unique_primary_email_per_user'
-            ),
-            models.UniqueConstraint(
-                fields=['user'],
-                condition=models.Q(is_primary_phone=True),
-                name='unique_primary_phone_per_user'
+                fields=['user', 'communication_type'],
+                condition=models.Q(is_primary=True),
+                name='unique_primary_communication_per_type'
             ),
         ]
 
     def __str__(self):
-        return f"{self.user.username} - {self.email or self.phone}"
+        return f"{self.user.username} - {self.communication_type}: {self.email or self.phone}"
 
 class UserAddress(BaseModel):
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='addresses')
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='addresses'
+    )
+
+    communication = models.OneToOneField(
+        UserCommunication,
+        on_delete=models.CASCADE,
+        related_name='address',
+        null=True,
+        blank=True
+    )
+
     address_line_1 = models.CharField(max_length=255)
     address_line_2 = models.CharField(max_length=255, null=True, blank=True)
     city = models.CharField(max_length=100)
     state = models.CharField(max_length=100)
     country = models.CharField(max_length=100)
+    nationality = models.CharField(max_length=100, null=True, blank=True)
     postal_code = models.CharField(max_length=20)
     is_primary = models.BooleanField(default=False)
 
@@ -263,7 +275,7 @@ class UserAddress(BaseModel):
                 fields=['user'],
                 condition=models.Q(is_primary=True),
                 name='unique_primary_address_per_user'
-            )
+            ),
         ]
 
     def __str__(self):

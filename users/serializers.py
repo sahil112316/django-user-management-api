@@ -481,7 +481,15 @@ class UserAuditSerializer(serializers.ModelSerializer):
         }
 
 #8 UserCommunicationSerializer
+
 class UserCommunicationSerializer(serializers.ModelSerializer):
+
+    id = serializers.IntegerField(required=False)
+
+    communication_type = serializers.ChoiceField(
+        choices=UserCommunication.COMMUNICATION_TYPE_CHOICES,
+        required=False
+    )
 
     email = serializers.EmailField(
         required=False,
@@ -506,19 +514,16 @@ class UserCommunicationSerializer(serializers.ModelSerializer):
         }
     )
 
+    is_primary = serializers.BooleanField(required=False)
+
     class Meta:
         model = UserCommunication
         fields = [
             'id',
+            'communication_type',
             'email',
             'phone',
-            'is_primary_email',
-            'is_primary_phone'
-        ]
-        read_only_fields = [
-            'id',
-            'is_primary_email',
-            'is_primary_phone'
+            'is_primary'
         ]
 
     def validate_email(self, value):
@@ -550,15 +555,53 @@ class UserCommunicationSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        if not attrs.get('email') and not attrs.get('phone'):
-            raise serializers.ValidationError(
-                'At least one email or phone number is required.'
-            )
+
+        communication_type = attrs.get(
+            'communication_type',
+            getattr(self.instance, 'communication_type', None)
+        )
+
+        email = attrs.get(
+            'email',
+            getattr(self.instance, 'email', None)
+        )
+
+        phone = attrs.get(
+            'phone',
+            getattr(self.instance, 'phone', None)
+        )
+
+        if communication_type == 'Email':
+
+            if not email:
+                raise serializers.ValidationError({
+                    'email': 'Email is required for Email communication.'
+                })
+
+            if phone is not None:
+                raise serializers.ValidationError({
+                    'phone': 'Phone must be null for Email communication.'
+                })
+
+        elif communication_type == 'Phone':
+
+            if not phone:
+                raise serializers.ValidationError({
+                    'phone': 'Phone number is required for Phone communication.'
+                })
+
+            if email is not None:
+                raise serializers.ValidationError({
+                    'email': 'Email must be null for Phone communication.'
+                })
 
         return attrs
 
+
 #9 UserAddressSerializer
 class UserAddressSerializer(serializers.ModelSerializer):
+
+    id = serializers.IntegerField(required=False)
 
     address_line_1 = serializers.CharField(
         required=True,
@@ -602,6 +645,12 @@ class UserAddressSerializer(serializers.ModelSerializer):
         }
     )
 
+    nationality = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True
+    )
+
     postal_code = serializers.CharField(
         required=True,
         allow_blank=False,
@@ -610,6 +659,8 @@ class UserAddressSerializer(serializers.ModelSerializer):
             'blank': 'Postal code cannot be blank.'
         }
     )
+
+    is_primary = serializers.BooleanField(required=False)
 
     class Meta:
         model = UserAddress
@@ -620,10 +671,10 @@ class UserAddressSerializer(serializers.ModelSerializer):
             'city',
             'state',
             'country',
+            'nationality',
             'postal_code',
             'is_primary'
         ]
-        read_only_fields = ['id', 'is_primary']
 
     def validate(self, attrs):
         required_fields = [
@@ -645,11 +696,11 @@ class UserAddressSerializer(serializers.ModelSerializer):
         return attrs
 
 #10. User Details Serializer
+
 class UserSerializer(serializers.ModelSerializer):
 
     profiles = serializers.SerializerMethodField()
-    emails = serializers.SerializerMethodField()
-    phone_numbers = serializers.SerializerMethodField()
+    communications = serializers.SerializerMethodField()
     addresses = serializers.SerializerMethodField()
 
     created_by = UserAuditSerializer(read_only=True)
@@ -659,13 +710,11 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'username', 'first_name', 'last_name', 'email',
-            'emails', 'phone_numbers', 'addresses',
-            'profiles',
-            'date_of_birth', 'gender', 'nationality', 'country',
+            'communications', 'addresses', 'profiles',
+            'date_of_birth', 'gender',
             'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number', 'emergency_contact_relationship',
-            'status',
-            'created_by', 'modified_by',
+            'status', 'created_by', 'modified_by',
             'created_at', 'updated_at'
         ]
 
@@ -694,37 +743,49 @@ class UserSerializer(serializers.ModelSerializer):
             'is_default': profile.is_default
         }
 
-    def get_emails(self, obj):
-        return [
-            {
-                'email': communication.email,
-                'is_primary': communication.is_primary_email
-            }
-            for communication in obj.communications.filter(
-                email__isnull=False
-            ).exclude(email='').order_by('-is_primary_email', 'id')
-        ]
+    def get_communications(self, obj):
 
-    def get_phone_numbers(self, obj):
-        return [
-            {
+        communications = obj.communications.all().order_by('id')
+
+        result = []
+
+        # Email records first
+        email_records = communications.filter(
+            communication_type='Email'
+        )
+
+        for communication in email_records:
+            result.append({
+                'id': communication.id,
+                'email': communication.email,
+                'is_primary': communication.is_primary
+            })
+
+        # Phone records after Email records
+        phone_records = communications.filter(
+            communication_type='Phone'
+        )
+
+        for communication in phone_records:
+            result.append({
+                'id': communication.id,
                 'phone': communication.phone,
-                'is_primary': communication.is_primary_phone
-            }
-            for communication in obj.communications.filter(
-                phone__isnull=False
-            ).exclude(phone='').order_by('-is_primary_phone', 'id')
-        ]
+                'is_primary': communication.is_primary
+            })
+
+        return result
 
     def get_addresses(self, obj):
-        addresses = obj.addresses.all().order_by('-is_primary', 'id')
+        addresses = obj.addresses.all().order_by('id')
 
         return UserAddressSerializer(
             addresses,
             many=True
         ).data
 
+
 #10. User Create Serializer
+
 class UserCreateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -742,18 +803,8 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
     email = serializers.EmailField(required=False)
 
-    emails = serializers.ListField(
-        child=serializers.EmailField(),
-        required=False,
-        write_only=True,
-        allow_empty=False
-    )
-
-    phone_numbers = serializers.ListField(
-        child=serializers.CharField(
-            max_length=15,
-            trim_whitespace=True
-        ),
+    communications = UserCommunicationSerializer(
+        many=True,
         required=False,
         write_only=True,
         allow_empty=False
@@ -774,10 +825,10 @@ class UserCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id', 'first_name', 'last_name', 'email', 'emails',
-            'phone_numbers', 'addresses', 'username',
+            'id', 'first_name', 'last_name', 'email', 'communications',
+            'addresses', 'username',
             'profiles', 'profiles_details',
-            'date_of_birth', 'gender', 'nationality', 'country',
+            'date_of_birth', 'gender',
             'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number',
             'emergency_contact_relationship', 'status',
@@ -800,9 +851,47 @@ class UserCreateSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
 
-        data['emails'] = UserSerializer().get_emails(instance)
-        data['phone_numbers'] = UserSerializer().get_phone_numbers(instance)
-        data['addresses'] = UserSerializer().get_addresses(instance)
+        communications = UserCommunication.objects.filter(
+            user=instance
+        ).order_by('id')
+
+        result = []
+
+        for communication in communications.filter(
+            communication_type='Email'
+        ):
+            result.append({
+                'id': communication.id,
+                'email': communication.email,
+                'is_primary': communication.is_primary
+            })
+
+        for communication in communications.filter(
+            communication_type='Phone'
+        ):
+            result.append({
+                'id': communication.id,
+                'phone': communication.phone,
+                'is_primary': communication.is_primary
+            })
+
+        data['communications'] = result
+
+        data['addresses'] = list(
+            UserAddress.objects.filter(user=instance)
+            .order_by('id')
+            .values(
+                'id',
+                'address_line_1',
+                'address_line_2',
+                'city',
+                'state',
+                'country',
+                'nationality',
+                'postal_code',
+                'is_primary'
+            )
+        )
 
         if instance.modified_by_id is None:
             data.pop('modified_by', None)
@@ -820,94 +909,160 @@ class UserCreateSerializer(serializers.ModelSerializer):
                 'A user with this email already exists.'
             )
 
-        if UserCommunication.objects.filter(email__iexact=value).exists():
+        if UserCommunication.objects.filter(
+            email__iexact=value
+        ).exists():
             raise serializers.ValidationError(
                 'This email is already registered.'
             )
 
         return value
 
-    def validate_emails(self, value):
-        if len(value) != len(set(value)):
+    def validate_communications(self, value):
+
+        emails = [
+            item.get('email')
+            for item in value
+            if item.get('email')
+        ]
+
+        phones = [
+            item.get('phone')
+            for item in value
+            if item.get('phone')
+        ]
+
+        if len(emails) != len(set(emails)):
             raise serializers.ValidationError(
                 'Duplicate emails are not allowed.'
             )
 
-        for email in value:
-            if email != email.lower():
-                raise serializers.ValidationError(
-                    'All emails must contain only lowercase letters.'
-                )
-
-            if User.objects.filter(email__iexact=email).exists():
-                raise serializers.ValidationError(
-                    f'The email {email} is already registered.'
-                )
-
-            if UserCommunication.objects.filter(email__iexact=email).exists():
-                raise serializers.ValidationError(
-                    f'The email {email} is already registered.'
-                )
-
-        return value
-
-    def validate_phone_numbers(self, value):
-        if len(value) != len(set(value)):
+        if len(phones) != len(set(phones)):
             raise serializers.ValidationError(
                 'Duplicate phone numbers are not allowed.'
             )
 
-        for phone in value:
-            if not phone.lstrip('+').isdigit():
+        primary_emails = [
+            item for item in value
+            if item.get('email') and item.get('is_primary') is True
+        ]
+
+        primary_phones = [
+            item for item in value
+            if item.get('phone') and item.get('is_primary') is True
+        ]
+
+        if len(primary_emails) > 1:
+            raise serializers.ValidationError(
+                'Only one primary email is allowed.'
+            )
+
+        if len(primary_phones) > 1:
+            raise serializers.ValidationError(
+                'Only one primary phone number is allowed.'
+            )
+
+        for item in value:
+
+            email = item.get('email')
+            phone = item.get('phone')
+
+            # Exactly one value must be provided.
+            if bool(email) == bool(phone):
                 raise serializers.ValidationError(
-                    'Phone numbers must contain only digits and an optional leading +.'
+                    'Provide either email or phone number in each communication.'
                 )
 
-            if len(phone.lstrip('+')) < 7:
-                raise serializers.ValidationError(
-                    'Phone number must contain at least 7 digits.'
-                )
+            if email:
+
+                if email != email.lower():
+                    raise serializers.ValidationError(
+                        'All emails must contain only lowercase letters.'
+                    )
+
+                if User.objects.filter(email__iexact=email).exists():
+                    raise serializers.ValidationError(
+                        f'The email {email} is already registered.'
+                    )
+
+                if UserCommunication.objects.filter(
+                    email__iexact=email
+                ).exists():
+                    raise serializers.ValidationError(
+                        f'The email {email} is already registered.'
+                    )
+
+            if phone:
+
+                phone = phone.strip()
+
+                if not phone.lstrip('+').isdigit():
+                    raise serializers.ValidationError(
+                        'Phone numbers must contain only digits and an optional leading +.'
+                    )
+
+                if len(phone.lstrip('+')) < 7:
+                    raise serializers.ValidationError(
+                        'Phone number must contain at least 7 digits.'
+                    )
+
+                if UserCommunication.objects.filter(
+                    phone=phone
+                ).exists():
+                    raise serializers.ValidationError(
+                        f'The phone number {phone} is already registered.'
+                    )
+
+        if not emails:
+            raise serializers.ValidationError(
+                'At least one Email communication is required.'
+            )
+
+        if not phones:
+            raise serializers.ValidationError(
+                'At least one Phone communication is required.'
+            )
 
         return value
 
     def validate(self, attrs):
         errors = {}
 
-        # Profile validation
         if not attrs.get('profile'):
             errors['profiles'] = [
                 'Please provide a profile ID.'
             ]
 
-        # Email validation
-        email = attrs.get('email')
-        emails = attrs.get('emails')
+        communications = attrs.get('communications')
 
-        if emails:
-            if email and emails[0] != email:
+        if not communications:
+            errors['communications'] = [
+                'This field is required.'
+            ]
+        else:
+            email_records = [
+                item for item in communications
+                if item.get('email')
+            ]
+
+            primary_email = next(
+                (
+                    item['email']
+                    for item in email_records
+                    if item.get('is_primary') is True
+                ),
+                email_records[0]['email']
+            )
+
+            email = attrs.get('email')
+
+            if email and email != primary_email:
                 errors['email'] = [
-                    'Email must match the first email in the emails list.'
+                    'Email must match the primary communication email.'
                 ]
             else:
-                attrs['email'] = emails[0]
+                attrs['email'] = primary_email
 
-        elif email:
-            attrs['emails'] = [email]
-
-        else:
-            errors['emails'] = [
-                'This field is required.'
-            ]
-
-        # Phone validation
-        phone_numbers = attrs.get('phone_numbers')
-
-        if not phone_numbers:
-            errors['phone_numbers'] = [
-                'This field is required.'
-            ]
-
-        # Address validation
         if not attrs.get('addresses'):
             errors['addresses'] = [
                 'This field is required.'
@@ -935,11 +1090,24 @@ class UserCreateSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
 
         profile = validated_data.pop('profile')
-        emails = validated_data.pop('emails')
-        phone_numbers = validated_data.pop('phone_numbers')
+        communications = validated_data.pop('communications')
         addresses = validated_data.pop('addresses')
 
-        validated_data['email'] = emails[0]
+        email_records = [
+            item for item in communications
+            if item.get('email')
+        ]
+
+        primary_email = next(
+            (
+                item['email']
+                for item in email_records
+                if item.get('is_primary') is True
+            ),
+            email_records[0]['email']
+        )
+
+        validated_data['email'] = primary_email
 
         validated_data['profile'] = profile
         validated_data['profiles'] = profile.profile_data
@@ -948,28 +1116,69 @@ class UserCreateSerializer(serializers.ModelSerializer):
             validated_data.get('status') or 'Active'
         )
 
-        email_prefix = emails[0].split('@')[0]
+        email_prefix = primary_email.split('@')[0]
         default_password = f'{email_prefix}@123'
 
         user = User(**validated_data)
         user.set_password(default_password)
         user.save()
 
-        for index, email_value in enumerate(emails):
+        # Create Email communication records
+        email_records = [
+            item for item in communications
+            if item.get('email')
+        ]
+
+        has_primary_email = any(
+            item.get('is_primary') is True
+            for item in email_records
+        )
+
+        for index, communication_data in enumerate(email_records):
+
             UserCommunication.objects.create(
                 user=user,
-                email=email_value,
-                is_primary_email=(index == 0)
+                communication_type='Email',
+                email=communication_data['email'],
+                phone=None,
+                is_primary=(
+                    communication_data.get('is_primary', False)
+                    if has_primary_email
+                    else index == 0
+                )
             )
 
-        for index, phone_value in enumerate(phone_numbers):
+        # Create Phone communication records
+        phone_records = [
+            item for item in communications
+            if item.get('phone')
+        ]
+
+        has_primary_phone = any(
+            item.get('is_primary') is True
+            for item in phone_records
+        )
+
+        for index, communication_data in enumerate(phone_records):
+
             UserCommunication.objects.create(
                 user=user,
-                phone=phone_value,
-                is_primary_phone=(index == 0)
+                communication_type='Phone',
+                email=None,
+                phone=communication_data['phone'].strip(),
+                is_primary=(
+                    communication_data.get('is_primary', False)
+                    if has_primary_phone
+                    else index == 0
+                )
             )
 
+        # Create addresses
         for index, address_data in enumerate(addresses):
+
+            address_data.pop('id', None)
+            address_data.pop('is_primary', None)
+
             UserAddress.objects.create(
                 user=user,
                 is_primary=(index == 0),
@@ -995,6 +1204,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return user
 
 #11. User Update Serializer
+
 class UserUpdateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -1040,18 +1250,8 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         }
     )
 
-    emails = serializers.ListField(
-        child=serializers.EmailField(),
-        required=False,
-        write_only=True,
-        allow_empty=False
-    )
-
-    phone_numbers = serializers.ListField(
-        child=serializers.CharField(
-            max_length=15,
-            trim_whitespace=True
-        ),
+    communications = UserCommunicationSerializer(
+        many=True,
         required=False,
         write_only=True,
         allow_empty=False
@@ -1070,10 +1270,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id', 'first_name', 'last_name', 'email', 'emails',
-            'phone_numbers', 'addresses', 'username',
+            'id', 'first_name', 'last_name', 'email', 'communications',
+            'addresses', 'username',
             'profiles', 'password', 'action',
-            'date_of_birth', 'gender', 'nationality', 'country',
+            'date_of_birth', 'gender',
             'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number', 'emergency_contact_relationship',
             'status',
@@ -1084,6 +1284,38 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'created_by', 'modified_by', 'created_at', 'updated_at'
         ]
+
+    def get_communication_type(self, item, instance=None):
+        """
+        Identify whether the communication is Email or Phone.
+        Existing records are identified using their database ID.
+        """
+
+        communication_id = item.get('id')
+
+        if communication_id and instance:
+            communication = UserCommunication.objects.filter(
+                id=communication_id,
+                user=instance
+            ).first()
+
+            if communication:
+                if communication.communication_type:
+                    return communication.communication_type
+
+                if communication.email:
+                    return 'Email'
+
+                if communication.phone:
+                    return 'Phone'
+
+        if item.get('email'):
+            return 'Email'
+
+        if item.get('phone'):
+            return 'Phone'
+
+        return None
 
     def validate_action(self, value):
         if value != 'delete':
@@ -1123,14 +1355,17 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             if 'password' in self.initial_data:
                 if not is_admin and not is_own_data:
                     raise serializers.ValidationError({
-                        'password': 'You do not have permission to change another user password.'
+                        'password': (
+                            'You do not have permission to change '
+                            'another user password.'
+                        )
                     })
 
             if is_own_data and not is_admin:
 
                 restricted_fields = {
                     'email': 'Email',
-                    'emails': 'Email',
+                    'communications': 'Email',
                     'profiles': 'Profile',
                     'status': 'Status',
                     'date_of_birth': 'Date of birth',
@@ -1146,11 +1381,248 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 if errors:
                     raise serializers.ValidationError(errors)
 
-        if 'emails' in attrs and 'email' in attrs:
-            if attrs['emails'][0] != attrs['email']:
+        # Communication data
+        communication_items = attrs.get('communications', [])
+
+        # Validate primary communications separately for Email and Phone
+        primary_communication_types = []
+
+        for item in communication_items:
+
+            if item.get('is_primary') is True:
+
+                communication_type = self.get_communication_type(
+                    item,
+                    self.instance
+                )
+
+                if not communication_type:
+                    raise serializers.ValidationError({
+                        'communications': (
+                            'Email or phone number is required '
+                            'for primary communication.'
+                        )
+                    })
+
+                primary_communication_types.append(communication_type)
+
+        if len(primary_communication_types) != len(
+            set(primary_communication_types)
+        ):
+            raise serializers.ValidationError({
+                'communications': (
+                    'Only one primary Email and one primary Phone '
+                    'are allowed.'
+                )
+            })
+
+        # Validate duplicate primary addresses
+        if 'addresses' in attrs:
+
+            primary_addresses = [
+                item for item in attrs['addresses']
+                if item.get('is_primary') is True
+            ]
+
+            if len(primary_addresses) > 1:
                 raise serializers.ValidationError({
-                    'email': 'Email must match the first email in the emails list.'
+                    'addresses': 'Only one primary address is allowed.'
                 })
+
+        # Validate primary communication switching separately by type
+        if self.instance:
+
+            requested_false_ids = {
+                item.get('id')
+                for item in communication_items
+                if item.get('is_primary') is False and item.get('id')
+            }
+
+            requested_primary_items = [
+                item for item in communication_items
+                if item.get('is_primary') is True
+            ]
+
+            for item in requested_primary_items:
+
+                communication_type = self.get_communication_type(
+                    item,
+                    self.instance
+                )
+
+                communication_id = item.get('id')
+
+                current_primaries = UserCommunication.objects.filter(
+                    user=self.instance,
+                    is_primary=True
+                )
+
+                current_primary = None
+
+                for record in current_primaries:
+
+                    record_type = record.communication_type
+
+                    if not record_type:
+                        if record.email:
+                            record_type = 'Email'
+                        elif record.phone:
+                            record_type = 'Phone'
+
+                    if (
+                        record_type == communication_type
+                        and record.id != communication_id
+                    ):
+                        current_primary = record
+                        break
+
+                if (
+                    current_primary
+                    and current_primary.id not in requested_false_ids
+                ):
+                    raise serializers.ValidationError({
+                        'communications': (
+                            'Please make the current primary communication '
+                            'false before assigning another primary.'
+                        )
+                    })
+
+            # Validate primary address switching
+            requested_primary_address_ids = {
+                item.get('id')
+                for item in attrs.get('addresses', [])
+                if item.get('is_primary') is True and item.get('id')
+            }
+
+            requested_false_address_ids = {
+                item.get('id')
+                for item in attrs.get('addresses', [])
+                if item.get('is_primary') is False and item.get('id')
+            }
+
+            current_primary_address = UserAddress.objects.filter(
+                user=self.instance,
+                is_primary=True
+            ).first()
+
+            if (
+                requested_primary_address_ids
+                and current_primary_address
+                and current_primary_address.id not in requested_false_address_ids
+                and current_primary_address.id not in requested_primary_address_ids
+            ):
+                raise serializers.ValidationError({
+                    'addresses': (
+                        'Please make the current primary address false '
+                        'before assigning another primary.'
+                    )
+                })
+
+        # Validate top-level email against selected primary email
+        if 'email' in attrs and 'communications' in attrs:
+
+            primary_email = next(
+                (
+                    item.get('email')
+                    for item in communication_items
+                    if (
+                        item.get('is_primary') is True
+                        and self.get_communication_type(
+                            item,
+                            self.instance
+                        ) == 'Email'
+                    )
+                ),
+                None
+            )
+
+            if primary_email and primary_email != attrs['email']:
+                raise serializers.ValidationError({
+                    'email': (
+                        'Email must match the primary email '
+                        'in the communications list.'
+                    )
+                })
+
+        # Validate communication IDs belong to this user
+        if self.instance:
+
+            communication_ids = {
+                item.get('id')
+                for item in communication_items
+                if item.get('id')
+            }
+
+            existing_ids = set(
+                UserCommunication.objects.filter(
+                    user=self.instance,
+                    id__in=communication_ids
+                ).values_list('id', flat=True)
+            )
+
+            invalid_ids = communication_ids - existing_ids
+
+            if invalid_ids:
+                raise serializers.ValidationError({
+                    'communications': (
+                        f'Communication IDs {sorted(invalid_ids)} '
+                        'do not exist for this user.'
+                    )
+                })
+
+            address_ids = {
+                item.get('id')
+                for item in attrs.get('addresses', [])
+                if item.get('id')
+            }
+
+            existing_address_ids = set(
+                UserAddress.objects.filter(
+                    user=self.instance,
+                    id__in=address_ids
+                ).values_list('id', flat=True)
+            )
+
+            invalid_address_ids = address_ids - existing_address_ids
+
+            if invalid_address_ids:
+                raise serializers.ValidationError({
+                    'addresses': (
+                        f'Address IDs {sorted(invalid_address_ids)} '
+                        'do not exist for this user.'
+                    )
+                })
+
+            # Check if the same address is already primary
+            for item in attrs.get('addresses', []):
+
+                if (
+                    item.get('is_primary') is True
+                    and item.get('id')
+                ):
+                    current_address = UserAddress.objects.filter(
+                        id=item['id'],
+                        user=self.instance
+                    ).first()
+
+                    if current_address and current_address.is_primary:
+                        raise serializers.ValidationError({
+                            'addresses': 'This address is already primary.'
+                        })
+
+        # Validate duplicate emails
+        communication_emails = [
+            item.get('email')
+            for item in communication_items
+            if item.get('email')
+        ]
+
+        if len(communication_emails) != len(
+            set(email.lower() for email in communication_emails)
+        ):
+            raise serializers.ValidationError({
+                'communications': 'Duplicate email addresses are not allowed.'
+            })
 
         return attrs
 
@@ -1177,81 +1649,13 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
         if self.instance:
             communication_queryset = communication_queryset.exclude(
-                user=self.instance
+                user_id=self.instance.pk
             )
-
-            if UserCommunication.objects.filter(
-                user=self.instance,
-                email__iexact=value,
-                is_primary_email=False
-            ).exists():
-                raise serializers.ValidationError(
-                    'This email is already registered in another email entry.'
-                )
 
         if communication_queryset.exists():
             raise serializers.ValidationError(
                 'This email is already registered.'
             )
-
-        return value
-
-    def validate_emails(self, value):
-
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError(
-                'Duplicate emails are not allowed.'
-            )
-
-        for email in value:
-
-            if email != email.lower():
-                raise serializers.ValidationError(
-                    'All emails must contain only lowercase letters.'
-                )
-
-            user_queryset = User.objects.filter(
-                email__iexact=email
-            )
-
-            communication_queryset = UserCommunication.objects.filter(
-                email__iexact=email
-            )
-
-            if self.instance:
-                user_queryset = user_queryset.exclude(
-                    pk=self.instance.pk
-                )
-
-                communication_queryset = communication_queryset.exclude(
-                    user=self.instance
-                )
-
-            if user_queryset.exists() or communication_queryset.exists():
-                raise serializers.ValidationError(
-                    f'The email {email} is already registered.'
-                )
-
-        return value
-
-    def validate_phone_numbers(self, value):
-
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError(
-                'Duplicate phone numbers are not allowed.'
-            )
-
-        for phone in value:
-
-            if not phone.lstrip('+').isdigit():
-                raise serializers.ValidationError(
-                    'Phone numbers must contain only digits and an optional leading +.'
-                )
-
-            if len(phone.lstrip('+')) < 7:
-                raise serializers.ValidationError(
-                    'Phone number must contain at least 7 digits.'
-                )
 
         return value
 
@@ -1264,14 +1668,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         )
 
         password = validated_data.pop('password', None)
+        validated_data.pop('action', None)
 
-        emails = validated_data.pop(
-            'emails',
-            serializers.empty
-        )
-
-        phone_numbers = validated_data.pop(
-            'phone_numbers',
+        communications = validated_data.pop(
+            'communications',
             serializers.empty
         )
 
@@ -1280,98 +1680,236 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             serializers.empty
         )
 
+        # Profile update
         if profile is not serializers.empty:
             instance.profile = profile
-            validated_data['profiles'] = profile.profile_data
+            instance.profiles = profile.profile_data
 
+        # Password update
         if password:
             instance.set_password(password)
 
-        # Replace email entries without deleting phone entries.
-        if emails is not serializers.empty:
+        # Update normal User model fields
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
 
-            instance.email = emails[0]
+        instance.save()
 
-            UserCommunication.objects.filter(
-                user=instance,
-                email__isnull=False
-            ).update(
-                email=None,
-                is_primary_email=False
-            )
+        # Update communication records using communication ID
+        communication_updates = {}
 
-            UserCommunication.objects.filter(
-                user=instance,
-                email__isnull=True,
-                phone__isnull=True
-            ).delete()
+        if communications is not serializers.empty:
 
-            for index, email_value in enumerate(emails):
-                UserCommunication.objects.create(
-                    user=instance,
-                    email=email_value,
-                    is_primary_email=(index == 0)
+            for index, item in enumerate(communications):
+
+                item = dict(item)
+                communication_id = item.get('id')
+
+                if communication_id:
+                    key = f'existing_{communication_id}'
+                else:
+                    key = f'new_{index}'
+
+                communication_updates.setdefault(
+                    key, {}
+                ).update(item)
+
+        selected_communication = None
+        updated_primary_communication = None
+        false_communications = []
+        true_communications = []
+
+        for key, item in communication_updates.items():
+
+            item = dict(item)
+
+            communication_id = item.pop('id', None)
+            is_primary = item.pop('is_primary', serializers.empty)
+
+            if communication_id:
+
+                communication = UserCommunication.objects.get(
+                    id=communication_id,
+                    user=instance
                 )
 
-        elif 'email' in validated_data:
+                was_primary = communication.is_primary
 
-            primary_email = validated_data['email']
-            instance.email = primary_email
+                for field, value in item.items():
+                    setattr(communication, field, value)
+
+                if not communication.communication_type:
+                    if communication.email:
+                        communication.communication_type = 'Email'
+                    elif communication.phone:
+                        communication.communication_type = 'Phone'
+
+                if is_primary is not serializers.empty:
+
+                    if is_primary is False:
+                        false_communications.append(communication)
+
+                    elif is_primary is True:
+                        true_communications.append(communication)
+
+                if was_primary:
+                    updated_primary_communication = communication
+
+            else:
+
+                communication_type = self.get_communication_type(
+                    item,
+                    instance
+                )
+
+                communication = UserCommunication.objects.create(
+                    user=instance,
+                    communication_type=communication_type,
+                    is_primary=False,
+                    **item
+                )
+
+                if is_primary is True:
+                    true_communications.append(communication)
+
+        # Save false communications first
+        for communication in false_communications:
+
+            communication.is_primary = False
+            communication.save()
+
+        # Save true communications only after old primary is false
+        for communication in true_communications:
+
+            if not communication.communication_type:
+                if communication.email:
+                    communication.communication_type = 'Email'
+                elif communication.phone:
+                    communication.communication_type = 'Phone'
+
+            if not communication.communication_type:
+                raise serializers.ValidationError({
+                    'communications': 'Email or phone number is required.'
+                })
+
+            communication.is_primary = True
+            communication.save()
+
+            selected_communication = communication
+
+        # Update top-level login email only for primary Email
+        if (
+            selected_communication
+            and selected_communication.communication_type == 'Email'
+        ):
+
+            if not selected_communication.email:
+                raise serializers.ValidationError({
+                    'communications': (
+                        'Primary Email communication must have an email address.'
+                    )
+                })
+
+            instance.email = selected_communication.email
+            instance.save(update_fields=['email'])
+
+        elif updated_primary_communication:
+
+            updated_primary_communication.refresh_from_db()
+
+            if (
+                updated_primary_communication.is_primary
+                and updated_primary_communication.communication_type == 'Email'
+            ):
+
+                if not updated_primary_communication.email:
+                    raise serializers.ValidationError({
+                        'communications': (
+                            'Primary Email communication must have an email address.'
+                        )
+                    })
+
+                instance.email = updated_primary_communication.email
+                instance.save(update_fields=['email'])
+
+        elif 'email' in self.initial_data:
 
             primary_record = UserCommunication.objects.filter(
                 user=instance,
-                is_primary_email=True
+                communication_type='Email',
+                is_primary=True
             ).first()
 
-            if primary_record:
-                primary_record.email = primary_email
-                primary_record.save(update_fields=['email'])
-            else:
-                UserCommunication.objects.create(
-                    user=instance,
-                    email=primary_email,
-                    is_primary_email=True
-                )
+            if not primary_record:
+                raise serializers.ValidationError({
+                    'email': 'Primary Email communication record does not exist.'
+                })
 
-        # Replace phone entries without deleting email entries.
-        if phone_numbers is not serializers.empty:
+            primary_record.email = instance.email
+            primary_record.save(update_fields=['email'])
 
-            UserCommunication.objects.filter(
-                user=instance,
-                phone__isnull=False
-            ).update(
-                phone=None,
-                is_primary_phone=False
-            )
-
-            UserCommunication.objects.filter(
-                user=instance,
-                email__isnull=True,
-                phone__isnull=True
-            ).delete()
-
-            for index, phone_value in enumerate(phone_numbers):
-                UserCommunication.objects.create(
-                    user=instance,
-                    phone=phone_value,
-                    is_primary_phone=(index == 0)
-                )
-
-        # Replace addresses when addresses are provided.
+        # Update addresses without deleting existing records
         if addresses is not serializers.empty:
 
-            UserAddress.objects.filter(
-                user=instance
-            ).delete()
+            selected_address = None
+            false_addresses = []
+            true_addresses = []
 
-            for index, address_data in enumerate(addresses):
-                UserAddress.objects.create(
-                    user=instance,
-                    is_primary=(index == 0),
-                    **address_data
+            for address_data in addresses:
+
+                address_data = dict(address_data)
+
+                address_id = address_data.pop('id', None)
+                is_primary = address_data.pop(
+                    'is_primary',
+                    serializers.empty
                 )
 
-        return super().update(instance, validated_data)
+                if address_id:
+
+                    address = UserAddress.objects.get(
+                        id=address_id,
+                        user=instance
+                    )
+
+                    for field, value in address_data.items():
+                        setattr(address, field, value)
+
+                    if is_primary is not serializers.empty:
+
+                        if is_primary is False:
+                            false_addresses.append(address)
+
+                        elif is_primary is True:
+                            true_addresses.append(address)
+
+                else:
+
+                    address = UserAddress.objects.create(
+                        user=instance,
+                        is_primary=False,
+                        **address_data
+                    )
+
+                    if is_primary is True:
+                        true_addresses.append(address)
+
+            # Save false addresses first
+            for address in false_addresses:
+                address.is_primary = False
+                address.save()
+
+            # Save true address only after old primary is false
+            for address in true_addresses:
+                address.is_primary = True
+                address.save()
+                selected_address = address
+
+        return instance
+
+
+
+
 
 #12. Client List Query Parameter Validation
 class ClientListQuerySerializer(serializers.Serializer):
@@ -1458,10 +1996,11 @@ class ClientSerializer(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
 #14. New Client Serializer using User model
+
 class UserClientSerializer(serializers.ModelSerializer):
 
     address = serializers.SerializerMethodField()
-
+    country = serializers.SerializerMethodField()
     contact_no = serializers.SerializerMethodField()
 
     email_id = serializers.EmailField(
@@ -1533,9 +2072,16 @@ class UserClientSerializer(serializers.ModelSerializer):
             part for part in address_parts if part
         )
 
+    def get_country(self, obj):
+        address = obj.addresses.filter(
+            is_primary=True
+        ).first()
+
+        return address.country if address else None
+
     def get_contact_no(self, obj):
         communication = obj.communications.filter(
-            is_primary_phone=True
+            is_primary=True
         ).first()
 
         return communication.phone if communication else None
@@ -1586,6 +2132,11 @@ class UserClientSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_email_id(self, value):
+        if value != value.lower():
+            raise serializers.ValidationError(
+                'Email must contain only lowercase letters.'
+            )
+
         queryset = User.objects.filter(email__iexact=value)
 
         if self.instance:
@@ -1596,7 +2147,44 @@ class UserClientSerializer(serializers.ModelSerializer):
                 'A user with this email already exists.'
             )
 
+        communication_queryset = UserCommunication.objects.filter(
+            email__iexact=value
+        )
+
+        if self.instance:
+            communication_queryset = communication_queryset.exclude(
+                user_id=self.instance.pk
+            )
+
+        if communication_queryset.exists():
+            raise serializers.ValidationError(
+                'This email is already registered.'
+            )
+
         return value
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        email = validated_data.pop('email', serializers.empty)
+
+        instance = super().update(instance, validated_data)
+
+        if email is not serializers.empty:
+            primary_communication = UserCommunication.objects.filter(
+                user=instance,
+                is_primary=True
+            ).first()
+
+            if not primary_communication:
+                raise serializers.ValidationError({
+                    'email_id': 'Primary communication record does not exist.'
+                })
+
+            primary_communication.email = email
+            primary_communication.save(update_fields=['email'])
+
+        return instance
+
 
 #15. Project Client Details Serializer
 class ProjectClientSerializer(serializers.ModelSerializer):
