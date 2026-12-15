@@ -664,7 +664,6 @@ class UserAddressSerializer(serializers.ModelSerializer):
         return attrs
 
 #10. User Details Serializer
-
 class UserSerializer(serializers.ModelSerializer):
 
     profiles_details = serializers.SerializerMethodField()
@@ -717,7 +716,6 @@ class UserSerializer(serializers.ModelSerializer):
 
         result = []
 
-        # Email records first
         email_records = communications.filter(
             email__isnull=False
         )
@@ -730,7 +728,6 @@ class UserSerializer(serializers.ModelSerializer):
                 'is_primary': communication.is_primary
             })
 
-        # Phone records after Email records
         phone_records = communications.filter(
             phone__isnull=False,
             email__isnull=True
@@ -754,10 +751,7 @@ class UserSerializer(serializers.ModelSerializer):
             many=True
         ).data
 
-
-
 #10. User Create Serializer
-
 class UserCreateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -1175,7 +1169,6 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return user
 
 #11. User Update Serializer
-
 class UserUpdateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -2060,7 +2053,6 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 address.save()
 
         return instance
-
 
 #12. Client List Query Parameter Validation
 class ClientListQuerySerializer(serializers.Serializer):
@@ -3224,7 +3216,6 @@ class ProjectSerializer(serializers.ModelSerializer):
         return instance
 
 #27 Project Mapping Serializer
-
 class ProjectMappingSerializer(serializers.ModelSerializer):
 
     project = serializers.PrimaryKeyRelatedField(
@@ -3596,8 +3587,6 @@ class ProjectMappingSerializer(serializers.ModelSerializer):
 
         return data
 
-
-
 #28. Manager Details Serializer
 class ManagerSerializer(serializers.ModelSerializer):
     role = serializers.SerializerMethodField()
@@ -3910,7 +3899,6 @@ class ProjectTaskStatusField(serializers.Field):
         return None
 
 #36 ProjectTaskSerializer
-
 class ProjectTaskSerializer(serializers.ModelSerializer):
 
     action = serializers.CharField(
@@ -4413,8 +4401,6 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
             data.pop('modified_by', None)
             data.pop('updated_at', None)
 
-        # Always show Team Leader field.
-        # If no Team Leader is assigned, return an empty list.
         if not data.get('team_leader'):
             data['team_leader'] = []
 
@@ -4432,9 +4418,6 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                     data.pop('developers', None)
 
         return data
-
-
-
 
 #37. Task Comment Serializer
 class TaskCommentSerializer(serializers.ModelSerializer):
@@ -4682,7 +4665,6 @@ class TaskStatusCRUDSerializer(MasterDataCRUDSerializer):
         model = TaskStatus
 
 #44. ProjectPercentageSerializer
-
 class ProjectPercentageSerializer(serializers.ModelSerializer):
 
     project_id = serializers.IntegerField(source='id', read_only=True)
@@ -4718,7 +4700,6 @@ class ProjectPercentageSerializer(serializers.ModelSerializer):
         )
 
 #45. ProjectSubTaskSerializer
-
 class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
     action = serializers.CharField(

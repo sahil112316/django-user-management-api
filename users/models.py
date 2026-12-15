@@ -7,7 +7,6 @@ def get_default_profile():
     return {"role": "Standard","is_active": True,"is_default": True}
 
 #Basemodel
-
 class BaseModel(models.Model):
 
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='%(class)s_created')
@@ -19,7 +18,6 @@ class BaseModel(models.Model):
         abstract = True
 
 #UserModel
-
 class User(AbstractUser, BaseModel):
 
     username = models.CharField(max_length=150, unique=True, null=True, blank=True)
@@ -42,7 +40,6 @@ class User(AbstractUser, BaseModel):
     otp_request_timestamps = models.JSONField(default=list, null=True, blank=True)
 
 #Client Model   
-
 class Client(BaseModel):
 
     first_name = models.CharField(max_length=50, null=True, blank=True)
@@ -75,7 +72,6 @@ class Project(BaseModel):
         return self.project_title if self.project_title else "Project"
 
 # ProjectMapping Model
-
 class ProjectMapping(BaseModel):
 
     project = models.ForeignKey(Project,on_delete=models.CASCADE,related_name='project_mappings')
@@ -84,7 +80,6 @@ class ProjectMapping(BaseModel):
     developer_assignments = models.JSONField(default=dict,blank=True)
 
 # ProjectAttachment Model
-
 class ProjectAttachment(models.Model):
 
     project = models.ForeignKey(Project,on_delete=models.CASCADE,related_name='attachments',null=True,blank=True)
@@ -99,9 +94,7 @@ class ProjectAttachment(models.Model):
 
         return f"Attachment for Project: {self.project}"
 
-
 # ProjectTask Model
-
 class ProjectTask(BaseModel):
 
     task_title = models.CharField(max_length=255)
@@ -122,8 +115,8 @@ class ProjectTask(BaseModel):
 
     def __str__(self):
         return self.task_title
+    
 # ProjectType Model
-
 class ProjectType(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
@@ -133,7 +126,6 @@ class ProjectType(BaseModel):
         return self.name
 
 #  ProjectStatus Model
-
 class ProjectStatus(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
@@ -143,7 +135,6 @@ class ProjectStatus(BaseModel):
         return self.name
 
 # TaskStatus
-
 class TaskStatus(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
@@ -165,8 +156,8 @@ class TaskComment(BaseModel):
 # . Profile QuerySet
 class ProfileQuerySet(models.QuerySet):
     pass
-# Profile Model
 
+# Profile Model
 class Profile(BaseModel):
 
     DEFAULT_PROFILES = ['Super Admin','Admin','Manager','Team Leader','Developer','Human Resource',]
@@ -186,9 +177,7 @@ class Profile(BaseModel):
     def __str__(self):
         return f"{self.name} - {self.profile_data.get('role', self.name)}"
 
-
 # Project SubTask Model
-
 class ProjectSubTask(BaseModel):
 
     task = models.ForeignKey(ProjectTask,on_delete=models.CASCADE,related_name='sub_tasks')
@@ -205,7 +194,6 @@ class ProjectSubTask(BaseModel):
         return self.sub_task_title
 
 # UserCommunication
-
 class UserCommunication(BaseModel):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='communications')
@@ -238,7 +226,6 @@ class UserCommunication(BaseModel):
         return f"{self.user.username} - {self.email or self.phone}"
 
 # UserAddress
-
 class UserAddress(BaseModel):
 
     user = models.ForeignKey(

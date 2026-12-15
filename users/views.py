@@ -3691,7 +3691,6 @@ class ProjectTaskDetailAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # GET TASK CREATOR ROLE
         creator_role = ''
 
         if task.created_by and task.created_by.profile:
@@ -4570,7 +4569,6 @@ class ProjectMappingListCreateAPIView(APIView):
 
         if pk is None:
 
-            # Accept both project and project_id.
             project_id = (
                 request.data.get('project')
                 or request.data.get('project_id')
@@ -4608,7 +4606,6 @@ class ProjectMappingListCreateAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Do not allow both operations in one request.
         if 'developers' in request.data and 'assign_to' in request.data:
             return Response(
                 {
@@ -4873,7 +4870,6 @@ class ProjectMappingListCreateAPIView(APIView):
         update_data = request.data.copy()
         update_data.pop('project', None)
 
-        # Convert "remove" into the existing serializer field.
         if 'remove' in update_data:
             update_data['assign_to'] = update_data.pop('remove')
 
@@ -5204,8 +5200,7 @@ class CommonMassAPIView(APIView):
                 return queryset
 
             elif role == 'Admin':
-                # Admin can update/delete only users created by themselves.
-                # Super Admin users are never accessible to Admin.
+                
                 return queryset.filter(
                     created_by=user
                 ).exclude(
@@ -5271,9 +5266,6 @@ class CommonMassAPIView(APIView):
                 if action == 'delete':
                     return queryset.filter(
                         project__assigned_manager=user
-                    ).filter(
-                        Q(created_by=user) |
-                        Q(created_by__profile__name__iexact='Team Leader')
                     )
 
                 return queryset.filter(
@@ -5812,7 +5804,6 @@ class CommonMassAPIView(APIView):
 
         model = self.MODEL_CONFIG[model_name]['model']
 
-        # CHECK RECORD EXISTENCE AND DELETE STATUS
         existing_queryset = model.objects.filter(id__in=ids)
 
         if model_name == 'User':
