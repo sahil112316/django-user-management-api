@@ -7,7 +7,8 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from .models import ProjectAttachment
 
-from django.db.models import Count, Q
+from django.db.models import (Count,Q,OuterRef,Subquery,IntegerField,Value)
+from django.db.models.functions import Coalesce
 from django.utils.dateparse import parse_date
 
 from rest_framework import status, serializers
@@ -1799,7 +1800,6 @@ class ProjectDetailAPIView(APIView):
         return Response(serializer.data)
 
 # 15. Profile List and Create API
-
 class ProfileListAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -2082,7 +2082,6 @@ class ProfileListAPIView(APIView):
             },
             status=status.HTTP_200_OK
         )
-
 
 #16. Profile Retrieve, Update, Partial Update and Permanent Delete API
 class ProfileDetailAPIView(APIView):
@@ -5033,14 +5032,37 @@ class ProjectPercentageAPIView(APIView):
         user = request.user
         role = user.profile.name if user.profile else ''
 
+        total_subtasks_query = ProjectSubTask.objects.filter(
+            task__project_id=OuterRef('pk'),
+            is_deleted=False
+        ).values(
+            'task__project_id'
+        ).annotate(
+            total=Count('id')
+        ).values('total')[:1]
+
+        completed_subtasks_query = ProjectSubTask.objects.filter(
+            task__project_id=OuterRef('pk'),
+            is_deleted=False
+        ).filter(
+            Q(task_status__iexact='Completed') |
+            Q(task_status__iexact='Complete')
+        ).values(
+            'task__project_id'
+        ).annotate(
+            total=Count('id')
+        ).values('total')[:1]
+
         projects = Project.objects.filter(
             is_deleted=False
         ).annotate(
-            total_tasks=Count('tasks', distinct=True),
-            completed_tasks=Count(
-                'tasks',
-                filter=Q(tasks__task_status__iexact='Completed'),
-                distinct=True
+            total_subtasks=Coalesce(
+                Subquery(total_subtasks_query, output_field=IntegerField()),
+                Value(0)
+            ),
+            completed_subtasks=Coalesce(
+                Subquery(completed_subtasks_query, output_field=IntegerField()),
+                Value(0)
             )
         )
 
@@ -5060,9 +5082,37 @@ class ProjectPercentageAPIView(APIView):
                 assigned_manager=user
             )
 
+        # Team Leader
+        elif role == 'Team Leader':
+            project_ids = ProjectMapping.objects.filter(
+                assign_to=user
+            ).values_list(
+                'project_id',
+                flat=True
+            )
+
+            projects = projects.filter(
+                id__in=project_ids
+            )
+
+        # Developer
+        elif role == 'Developer':
+            project_ids = ProjectMapping.objects.filter(
+                developers=user
+            ).values_list(
+                'project_id',
+                flat=True
+            )
+
+            projects = projects.filter(
+                id__in=project_ids
+            )
+
         else:
             return Response(
-                {'message': 'You do not have permission to view project percentages.'},
+                {
+                    'message': 'You do not have permission to view project percentages.'
+                },
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -5154,12 +5204,12 @@ class CommonMassAPIView(APIView):
                 return queryset
 
             elif role == 'Admin':
-
-                if action == 'delete':
-                    return queryset.filter(created_by=user)
-
+                # Admin can update/delete only users created by themselves.
+                # Super Admin users are never accessible to Admin.
                 return queryset.filter(
-                    Q(created_by=user) | Q(id=user.id)
+                    created_by=user
+                ).exclude(
+                    profile__name__iexact='Super Admin'
                 )
 
             return None

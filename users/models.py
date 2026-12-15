@@ -7,6 +7,7 @@ def get_default_profile():
     return {"role": "Standard","is_active": True,"is_default": True}
 
 #Basemodel
+
 class BaseModel(models.Model):
 
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='%(class)s_created')
@@ -41,6 +42,7 @@ class User(AbstractUser, BaseModel):
     otp_request_timestamps = models.JSONField(default=list, null=True, blank=True)
 
 #Client Model   
+
 class Client(BaseModel):
 
     first_name = models.CharField(max_length=50, null=True, blank=True)
@@ -73,29 +75,13 @@ class Project(BaseModel):
         return self.project_title if self.project_title else "Project"
 
 # ProjectMapping Model
+
 class ProjectMapping(BaseModel):
 
-    project = models.ForeignKey(
-        Project,
-        on_delete=models.CASCADE,
-        related_name='project_mappings'
-    )
-
-    assign_to = models.ManyToManyField(
-        User,
-        related_name='mapped_projects'
-    )
-
-    developers = models.ManyToManyField(
-        User,
-        related_name='assigned_projects',
-        blank=True
-    )
-
-    developer_assignments = models.JSONField(
-        default=dict,
-        blank=True
-    )
+    project = models.ForeignKey(Project,on_delete=models.CASCADE,related_name='project_mappings')
+    assign_to = models.ManyToManyField(User,related_name='mapped_projects')
+    developers = models.ManyToManyField(User,related_name='assigned_projects',blank=True)
+    developer_assignments = models.JSONField(default=dict,blank=True)
 
 # ProjectAttachment Model
 
@@ -115,6 +101,7 @@ class ProjectAttachment(models.Model):
 
 
 # ProjectTask Model
+
 class ProjectTask(BaseModel):
 
     task_title = models.CharField(max_length=255)
@@ -135,7 +122,8 @@ class ProjectTask(BaseModel):
 
     def __str__(self):
         return self.task_title
-    
+# ProjectType Model
+
 class ProjectType(BaseModel):
     name = models.CharField(max_length=100, unique=True)
     is_active = models.BooleanField(default=True)
@@ -144,6 +132,7 @@ class ProjectType(BaseModel):
     def __str__(self):
         return self.name
 
+#  ProjectStatus Model
 
 class ProjectStatus(BaseModel):
     name = models.CharField(max_length=100, unique=True)
@@ -153,6 +142,7 @@ class ProjectStatus(BaseModel):
     def __str__(self):
         return self.name
 
+# TaskStatus
 
 class TaskStatus(BaseModel):
     name = models.CharField(max_length=100, unique=True)
@@ -218,30 +208,36 @@ class ProjectSubTask(BaseModel):
 
 class UserCommunication(BaseModel):
 
-    COMMUNICATION_TYPE_CHOICES = [('Email', 'Email'),('Phone', 'Phone'),]
     user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='communications')
-    communication_type = models.CharField(
-    max_length=10,
-    choices=COMMUNICATION_TYPE_CHOICES,
-    null=True,
-    blank=True
-)
-    email = models.EmailField(null=True,blank=True)
-    phone = models.CharField(max_length=15,null=True,blank=True)
+    email = models.EmailField(null=True, blank=True)
+    phone = models.CharField(max_length=15, null=True, blank=True)
     is_primary = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'user_communication'
         constraints = [
             models.UniqueConstraint(
-                fields=['user', 'communication_type'],
-                condition=models.Q(is_primary=True),
-                name='unique_primary_communication_per_type'
+                fields=['user'],
+                condition=models.Q(
+                    is_primary=True,
+                    email__isnull=False
+                ),
+                name='unique_primary_user_email'
+            ),
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=models.Q(
+                    is_primary=True,
+                    phone__isnull=False
+                ),
+                name='unique_primary_user_phone'
             ),
         ]
 
     def __str__(self):
-        return f"{self.user.username} - {self.communication_type}: {self.email or self.phone}"
+        return f"{self.user.username} - {self.email or self.phone}"
+
+# UserAddress
 
 class UserAddress(BaseModel):
 
