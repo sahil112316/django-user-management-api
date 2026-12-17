@@ -1,5 +1,6 @@
 from datetime import timedelta
 import secrets
+import json
 
 from django.core.mail import send_mail
 from django.utils import timezone
@@ -71,6 +72,7 @@ class ClientPagination(PageNumberPagination):
     max_page_size = 100
 
 # 2. User List, Search, Filters, Pagination and Create API
+
 class UserListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -81,6 +83,31 @@ class UserListCreateAPIView(APIView):
         profile = getattr(request.user, 'profile', None)
         role = profile.name if profile else None
         return role in ['Super Admin', 'Admin']
+
+    def parse_request_data(self, request):
+        data = {
+            key: request.data.get(key)
+            for key in request.data
+        }
+
+        for field in ['communications', 'addresses']:
+            value = data.get(field)
+
+            if isinstance(value, str):
+                try:
+                    parsed_value = json.loads(value)
+
+                    if not isinstance(parsed_value, list):
+                        raise ValueError
+
+                    data[field] = parsed_value
+
+                except (json.JSONDecodeError, ValueError):
+                    raise ValidationError({
+                        field: f'{field} must be a valid JSON array.'
+                    })
+
+        return data
 
     def get(self, request):
 
@@ -275,8 +302,16 @@ class UserListCreateAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        try:
+            request_data = self.parse_request_data(request)
+        except ValidationError as exc:
+            return Response(
+                {'error': exc.detail},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         serializer = UserCreateSerializer(
-            data=request.data,
+            data=request_data,
             context={'request': request}
         )
 
@@ -432,6 +467,7 @@ class AvailableTeamLeadersAPIView(APIView):
         )
 
 #4.User Retrieve, Update, Partial Update and Soft Delete API
+
 class UserDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -442,6 +478,31 @@ class UserDetailAPIView(APIView):
         profile = getattr(request.user, 'profile', None)
         role = profile.name if profile else None
         return role in ['Super Admin', 'Admin']
+
+    def parse_request_data(self, request):
+        data = {
+            key: request.data.get(key)
+            for key in request.data
+        }
+
+        for field in ['communications', 'addresses']:
+            value = data.get(field)
+
+            if isinstance(value, str):
+                try:
+                    parsed_value = json.loads(value)
+
+                    if not isinstance(parsed_value, list):
+                        raise ValueError
+
+                    data[field] = parsed_value
+
+                except (json.JSONDecodeError, ValueError):
+                    raise ValidationError({
+                        field: f'{field} must be a valid JSON array.'
+                    })
+
+        return data
 
     def get_accessible_users(self, request):
         return User.objects.all()
@@ -570,12 +631,20 @@ class UserDetailAPIView(APIView):
                 status=status.HTTP_200_OK
             )
 
+        try:
+            request_data = self.parse_request_data(request)
+        except ValidationError as exc:
+            return Response(
+                {'error': exc.detail},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         request_data_serializer = UserUpdateSerializer(
             context={'request': request}
         )
 
         try:
-            request_data_serializer.validate_request_data(request.data)
+            request_data_serializer.validate_request_data(request_data)
         except ValidationError as exc:
             return Response(
                 {'error': exc.detail},
@@ -604,11 +673,33 @@ class UserDetailAPIView(APIView):
 
         serializer = serializer_class(
             user,
-            data=request.data,
+            data=request_data,
             context={'request': request}
         )
 
         serializer.is_valid(raise_exception=True)
+
+        # Check whether any actual update is required.
+        if (
+            hasattr(serializer, 'has_changes')
+            and not serializer.has_changes(user, serializer.validated_data)
+        ):
+            response_serializer_class = (
+                UserClientSerializer if self.is_client_user(user)
+                else UserSerializer
+            )
+
+            return Response(
+                {
+                    'message': 'No updates required. User record is already up to date.',
+                    'data': response_serializer_class(
+                        user,
+                        context={'request': request}
+                    ).data
+                },
+                status=status.HTTP_200_OK
+            )
+
         serializer.save(modified_by=request.user)
 
         response_serializer_class = (
@@ -617,13 +708,25 @@ class UserDetailAPIView(APIView):
         )
 
         return Response(
-            response_serializer_class(
-                user,
-                context={'request': request}
-            ).data
+            {
+                'message': 'User updated successfully.',
+                'data': response_serializer_class(
+                    user,
+                    context={'request': request}
+                ).data
+            },
+            status=status.HTTP_200_OK
         )
 
     def patch(self, request, pk):
+
+        try:
+            request_data = self.parse_request_data(request)
+        except ValidationError as exc:
+            return Response(
+                {'error': exc.detail},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         user = get_object_or_404(
             self.get_accessible_users(request),
@@ -647,7 +750,7 @@ class UserDetailAPIView(APIView):
 
         serializer = serializer_class(
             user,
-            data=request.data,
+            data=request_data,
             partial=True,
             context={'request': request}
         )
@@ -664,7 +767,7 @@ class UserDetailAPIView(APIView):
             {
                 'message': (
                     'Password changed successfully.'
-                    if 'password' in request.data
+                    if 'password' in request_data
                     else 'User updated successfully.'
                 ),
                 'data': response_serializer_class(
@@ -674,6 +777,13 @@ class UserDetailAPIView(APIView):
             },
             status=status.HTTP_200_OK
         )
+
+    def delete(self, request, pk):
+        return Response(
+            {'message': 'DELETE method is not allowed.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED
+        )
+
 
 # 5. User JSON Profile Configuration API
 class UserProfileDetailAPIView(APIView):
@@ -5994,10 +6104,42 @@ class CommonMassAPIView(APIView):
             },
             status=status.HTTP_200_OK
         )
-
+    
     def post(self, request):
 
         model_name = request.data.get('model')
+
+        # Both string and single-item list are allowed
+        if isinstance(model_name, list):
+
+            if len(model_name) != 1:
+                return Response(
+                    {
+                        'error': 'Only one model is allowed at a time.'
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            model_name = model_name[0]
+
+        # Validate model name
+        if not isinstance(model_name, str) or not model_name.strip():
+            return Response(
+                {
+                    'error': 'Model must be a valid string or a single-item list.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        model_name = model_name.strip()
+
+        if model_name not in self.MODEL_CONFIG:
+            return Response(
+                {
+                    'error': 'Invalid model name.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         if 'data' in request.data:
             return self.update_records(request, model_name)
