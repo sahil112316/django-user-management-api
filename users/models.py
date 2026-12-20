@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import Permission
 
 #Default Profile
 def get_default_profile():
@@ -160,19 +161,50 @@ class ProfileQuerySet(models.QuerySet):
 # Profile Model
 class Profile(BaseModel):
 
-    DEFAULT_PROFILES = ['Super Admin','Admin','Manager','Team Leader','Developer','Human Resource',]
+    DEFAULT_PROFILES = [
+        'Super Admin',
+        'Admin',
+        'Manager',
+        'Team Leader',
+        'Developer',
+        'Human Resource',
+    ]
 
     name = models.CharField(max_length=100, unique=True)
     profile_data = models.JSONField(default=get_default_profile, blank=True)
     description = models.TextField(null=True, blank=True)
     status = models.CharField(
         max_length=10,
-        choices=[('Active', 'Active'), ('Inactive', 'Inactive')],
+        choices=[
+            ('Active', 'Active'),
+            ('Inactive', 'Inactive')
+        ],
         default='Active'
     )
     is_default = models.BooleanField(default=False)
 
+    permissions = models.ManyToManyField(
+        Permission,
+        blank=True,
+        related_name='profiles'
+    )
+
     objects = ProfileQuerySet.as_manager()
+
+    class Meta:
+        permissions = [
+            ('assign_team_leader', 'Can assign team leader'),
+            ('remove_team_leader', 'Can remove team leader'),
+            ('assign_developer', 'Can assign developer'),
+            ('remove_developer', 'Can remove developer'),
+            ('upload_task_attachment', 'Can upload task attachment'),
+            ('restore_user', 'Can restore user'),
+            ('restore_client', 'Can restore client'),
+            ('restore_project', 'Can restore project'),
+            ('bulk_update', 'Can perform bulk update'),
+            ('bulk_delete', 'Can perform bulk delete'),
+            ('view_project_percentage', 'Can view project percentage'),
+        ]
 
     def __str__(self):
         return f"{self.name} - {self.profile_data.get('role', self.name)}"

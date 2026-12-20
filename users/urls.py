@@ -35,7 +35,10 @@ from .views import (
     TaskStatusDetailAPIView,
     ProjectMappingListCreateAPIView,
     ProjectSubTaskListCreateAPIView,
-    CommonMassAPIView
+    CommonMassAPIView,
+    ProfilePermissionAPIView,
+    MetadataAPIView
+    
 )
 
 
@@ -185,9 +188,16 @@ urlpatterns = [
         ProfileListAPIView.as_view(),
         name='profile-list'
     ),
+
+    # Profile Permission Management API
     path(
+        'profiles/<int:pk>/permissions/',
+        ProfilePermissionAPIView.as_view(),
+        name='profile-permissions'
+    ),
+        path(
         'profiles/<int:pk>/',
-        ProfileListAPIView.as_view(),
+        ProfileDetailAPIView.as_view(),
         name='profile-detail'
     ),
 
@@ -257,6 +267,10 @@ urlpatterns = [
         CommonMassAPIView.as_view(),
         name='common-mass'
     ),
+    path('metadata/',
+         MetadataAPIView.as_view(),
+         name='metadata'),
+    
 
     # Invalid Root URL
     path(
@@ -271,4 +285,5 @@ urlpatterns = [
         invalid_api_url,
         name='invalid-api-url'
     ),
+    
 ]
