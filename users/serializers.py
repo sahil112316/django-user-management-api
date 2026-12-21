@@ -1,4 +1,3 @@
-
 from datetime import timedelta
 from django.core.mail import send_mail
 from django.utils import timezone
@@ -82,6 +81,7 @@ class FlexibleManagerField(serializers.RelatedField):
         return user
 
 # 2. User Login Serializer
+
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField(
         required=True,
@@ -128,6 +128,34 @@ class LoginSerializer(serializers.Serializer):
 
         profile = user.profile
 
+        permissions = []
+
+        if profile and profile.name in ['Manager', 'Team Leader', 'Developer']:
+            assigned_permissions = profile.permissions.filter(
+                content_type__app_label='users'
+            ).select_related('content_type').order_by('id')
+
+            for permission in assigned_permissions:
+                codename = permission.codename
+
+                if codename.startswith('view_'):
+                    permission_type = 'view'
+                elif codename.startswith('add_'):
+                    permission_type = 'add'
+                elif codename.startswith('change_'):
+                    permission_type = 'change'
+                elif codename.startswith('delete_'):
+                    permission_type = 'delete'
+                else:
+                    permission_type = 'custom'
+
+                permissions.append({
+                    'id': permission.id,
+                    'codename': codename,
+                    'type': permission_type,
+                    'model': permission.content_type.model
+                })
+
         return {
             'message': 'Login successful.',
             'user_id': user.id,
@@ -137,9 +165,11 @@ class LoginSerializer(serializers.Serializer):
                 'id': profile.id,
                 'name': profile.name
             } if profile else None,
+            'permissions': permissions,
             'refresh': str(refresh),
             'access': str(refresh.access_token),
         }
+
 
 # 3. Send OTP Serializer
 class SendOTPSerializer(serializers.Serializer):

@@ -11,6 +11,7 @@ from .models import ProjectAttachment
 from django.db.models import (Count,Q,OuterRef,Subquery,IntegerField,Value)
 from django.db.models.functions import Coalesce
 from django.utils.dateparse import parse_date
+from django.contrib.auth.models import Permission
 
 from rest_framework import status, serializers
 from rest_framework.response import Response
@@ -73,7 +74,6 @@ class ClientPagination(PageNumberPagination):
     max_page_size = 100
 
 # 2. User List, Search, Filters, Pagination and Create API
-
 class UserListCreateAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -372,7 +372,6 @@ class UserListCreateAPIView(APIView):
             status=status.HTTP_201_CREATED
         )
 
-
 #3 Available Team Leaders List API
 class AvailableTeamLeadersAPIView(APIView):
     renderer_classes = [JSONRenderer]
@@ -499,7 +498,6 @@ class AvailableTeamLeadersAPIView(APIView):
         )
 
 #4.User Retrieve, Update, Partial Update and Soft Delete API
-
 class UserDetailAPIView(APIView):
     renderer_classes = [JSONRenderer]
     authentication_classes = [JWTAuthentication]
@@ -6764,7 +6762,6 @@ class ProfilePermissionAPIView(APIView):
         )
 
 
-
 class MetadataAPIView(APIView):
 
     renderer_classes = [JSONRenderer]
@@ -6773,103 +6770,97 @@ class MetadataAPIView(APIView):
 
     def get(self, request):
 
-        # USER STATUS
-        user_status = [
+        # USER / PROFILE
+        profiles = Profile.objects.all().order_by('-id')
+        user_items = [
             {
-                'id': index,
-                'status': status_value
+                'id': item.id,
+                'name': item.name,
+                'is_default': item.is_default
             }
-            for index, (status_value, status_label)
-            in enumerate(User._meta.get_field('status').choices, start=1)
+            for item in profiles
         ]
 
-        # CLIENT STATUS
-        client_status = [
+        # PROJECT TYPE
+        project_types = ProjectType.objects.all().order_by('id')
+        project_type_items = [
             {
-                'id': index,
-                'status': status_value
+                'id': item.id,
+                'name': item.name,
+                'is_default': item.is_default
             }
-            for index, (status_value, status_label)
-            in enumerate(Client._meta.get_field('status').choices, start=1)
+            for item in project_types
         ]
 
         # PROJECT STATUS
-        project_status = ProjectStatus.objects.filter(
-            is_active=True
-        ).order_by('id')
+        project_statuses = ProjectStatus.objects.all().order_by('id')
+        project_items = [
+            {
+                'id': item.id,
+                'name': item.name,
+                'is_default': item.is_default
+            }
+            for item in project_statuses
+        ]
 
-        # PROJECT TASK STATUS
-        task_status = TaskStatus.objects.filter(
-            is_active=True
-        ).order_by('id')
+        # TASK STATUS
+        task_statuses = TaskStatus.objects.all().order_by('id')
+        task_items = [
+            {
+                'id': item.id,
+                'name': item.name,
+                'is_default': item.is_default
+            }
+            for item in task_statuses
+        ]
+
+        # SUBTASK STATUS
+        subtask_items = [
+            {
+                'id': item.id,
+                'name': item.name,
+                'is_default': item.is_default
+            }
+            for item in task_statuses
+        ]
 
         response_data = {
-
-            'user_status': {
-                'name': 'User Status',
-                'endpoint': 'user-status',
-                'total_count': len(user_status),
-                'status': user_status
+            'user': {
+                'name': 'Profile',
+                'endpoint': 'user',
+                'total_count': len(user_items),
+                'items': user_items
             },
-
-            'client_status': {
-                'name': 'Client Status',
-                'endpoint': 'client-status',
-                'total_count': len(client_status),
-                'status': client_status
+            'project_type': {
+                'name': 'Project Type',
+                'endpoint': 'project-type',
+                'total_count': len(project_type_items),
+                'items': project_type_items
             },
-
-            'project_status': {
+            'project': {
                 'name': 'Project Status',
                 'endpoint': 'project-status',
-                'total_count': project_status.count(),
-                'status': [
-                    {
-                        'id': item.id,
-                        'status': item.name
-                    }
-                    for item in project_status
-                ]
+                'total_count': len(project_items),
+                'items': project_items
             },
-
-            'project_task_status': {
-                'name': 'Project Task Status',
+            'task': {
+                'name': 'Task Status',
                 'endpoint': 'task-status',
-                'total_count': task_status.count(),
-                'status': [
-                    {
-                        'id': item.id,
-                        'status': item.name
-                    }
-                    for item in task_status
-                ]
+                'total_count': len(task_items),
+                'items': task_items
             },
-
-            'project_subtask_status': {
-                'name': 'Project SubTask Status',
+            'subtask': {
+                'name': 'SubTask Status',
                 'endpoint': 'subtask-status',
-                'total_count': task_status.count(),
-                'status': [
-                    {
-                        'id': item.id,
-                        'status': item.name
-                    }
-                    for item in task_status
-                ]
+                'total_count': len(subtask_items),
+                'items': subtask_items
             }
-
         }
 
-        return Response(
-            response_data,
-            status=status.HTTP_200_OK
-        )
+        return Response(response_data, status=status.HTTP_200_OK)
 
     def http_method_not_allowed(self, request, *args, **kwargs):
-
         return Response(
-            {
-                'message': f'{request.method} method is not allowed.'
-            },
+            {'message': f'{request.method} method is not allowed.'},
             status=status.HTTP_405_METHOD_NOT_ALLOWED
         )
