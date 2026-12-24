@@ -191,11 +191,11 @@ urlpatterns = [
 
     # Profile Permission Management API
     path(
-        'profiles/<int:pk>/permissions/',
+        'profile-permissions/',
         ProfilePermissionAPIView.as_view(),
         name='profile-permissions'
     ),
-        path(
+    path(
         'profiles/<int:pk>/',
         ProfileDetailAPIView.as_view(),
         name='profile-detail'

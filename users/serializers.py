@@ -19,6 +19,7 @@ from .models import (
 )
 
 #1. Project Manager Assignment Field
+
 class FlexibleManagerField(serializers.RelatedField):
     queryset = User.objects.all()
 
@@ -28,20 +29,28 @@ class FlexibleManagerField(serializers.RelatedField):
         return None
 
     def to_internal_value(self, data):
+
         if isinstance(data, bool):
             raise serializers.ValidationError(
                 'Invalid input for assigned_manager.'
             )
 
-        if isinstance(data, int):
+        # Integer ID or numeric string ID
+        if isinstance(data, int) or (
+            isinstance(data, str) and data.strip().isdigit()
+        ):
             try:
-                user = User.objects.select_related('profile').get(pk=data)
+                user = User.objects.select_related('profile').get(
+                    pk=int(data)
+                )
             except User.DoesNotExist:
                 raise serializers.ValidationError(
                     'User with this ID does not exist.'
                 )
 
         elif isinstance(data, str):
+            data = data.strip()
+
             matched_users = list(
                 User.objects.select_related('profile').filter(
                     Q(username__iexact=data) |
@@ -79,6 +88,7 @@ class FlexibleManagerField(serializers.RelatedField):
             )
 
         return user
+
 
 # 2. User Login Serializer
 
@@ -128,33 +138,48 @@ class LoginSerializer(serializers.Serializer):
 
         profile = user.profile
 
+        # Fetch permissions assigned directly to this user.
+        permission_ids = set(
+    user.user_permissions.filter(
+        content_type__app_label='users'
+    ).values_list('id', flat=True)
+)
+
+        if user.profile_id:
+            permission_ids.update(
+                user.profile.permissions.filter(
+                    content_type__app_label='users'
+                ).values_list('id', flat=True)
+            )
+
+        assigned_permissions = Permission.objects.filter(
+            id__in=permission_ids,
+            content_type__app_label='users'
+        ).select_related(
+            'content_type'
+        ).order_by('id')
+
         permissions = []
 
-        if profile and profile.name in ['Manager', 'Team Leader', 'Developer']:
-            assigned_permissions = profile.permissions.filter(
-                content_type__app_label='users'
-            ).select_related('content_type').order_by('id')
+        for permission in assigned_permissions:
+            codename = permission.codename
 
-            for permission in assigned_permissions:
-                codename = permission.codename
+            if codename.startswith('view_'):
+                permission_type = 'view'
+            elif codename.startswith('add_'):
+                permission_type = 'add'
+            elif codename.startswith('change_'):
+                permission_type = 'change'
+            elif codename.startswith('delete_'):
+                permission_type = 'delete'
+            else:
+                permission_type = 'custom'
 
-                if codename.startswith('view_'):
-                    permission_type = 'view'
-                elif codename.startswith('add_'):
-                    permission_type = 'add'
-                elif codename.startswith('change_'):
-                    permission_type = 'change'
-                elif codename.startswith('delete_'):
-                    permission_type = 'delete'
-                else:
-                    permission_type = 'custom'
-
-                permissions.append({
-                    'id': permission.id,
-                    'codename': codename,
-                    'type': permission_type,
-                    'model': permission.content_type.model
-                })
+            permissions.append({
+                'id': permission.id,
+                'code_name': permission.codename,
+                'label': permission.name
+            })
 
         return {
             'message': 'Login successful.',
@@ -169,7 +194,6 @@ class LoginSerializer(serializers.Serializer):
             'refresh': str(refresh),
             'access': str(refresh.access_token),
         }
-
 
 # 3. Send OTP Serializer
 class SendOTPSerializer(serializers.Serializer):
@@ -701,6 +725,8 @@ class UserSerializer(serializers.ModelSerializer):
     communications = serializers.SerializerMethodField()
     addresses = serializers.SerializerMethodField()
 
+    permissions = serializers.SerializerMethodField()
+
     created_by = UserAuditSerializer(read_only=True)
     modified_by = UserAuditSerializer(read_only=True)
 
@@ -708,16 +734,17 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'username', 'first_name', 'last_name', 'email',
-            'communications', 'addresses', 'profiles_details',
+            'communications', 'addresses', 'permissions',
+            'profiles_details',
             'date_of_birth', 'gender',
             'image', 'blood_group', 'emergency_contact_name',
             'emergency_contact_number', 'emergency_contact_relationship',
             'status', 'created_by', 'modified_by',
-            'created_at', 'updated_at'
+            'created_at'
         ]
 
         read_only_fields = [
-            'created_by', 'modified_by', 'created_at', 'updated_at'
+            'created_by', 'modified_by', 'created_at'
         ]
 
     def to_representation(self, instance):
@@ -740,6 +767,35 @@ class UserSerializer(serializers.ModelSerializer):
             'is_active': profile.status == 'Active',
             'is_default': profile.is_default
         }
+
+    def get_permissions(self, obj):
+
+        permission_ids = set(
+            obj.user_permissions.filter(
+                content_type__app_label='users'
+            ).values_list('id', flat=True)
+        )
+
+        if obj.profile_id:
+            permission_ids.update(
+                obj.profile.permissions.filter(
+                    content_type__app_label='users'
+                ).values_list('id', flat=True)
+            )
+
+        permissions = Permission.objects.filter(
+            id__in=permission_ids,
+            content_type__app_label='users'
+        ).order_by('id')
+
+        return [
+            {
+                'id': permission.id,
+                'code_name': permission.codename,
+                'name': permission.name
+            }
+            for permission in permissions
+        ]
 
     def get_communications(self, obj):
 
@@ -765,7 +821,7 @@ class UserSerializer(serializers.ModelSerializer):
             many=True
         ).data
 
-#10. User Create Serializer
+# UserCreateSerializer
 class UserCreateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -797,6 +853,19 @@ class UserCreateSerializer(serializers.ModelSerializer):
         allow_empty=False
     )
 
+    permissions = serializers.PrimaryKeyRelatedField(
+        source='user_permissions',
+        queryset=Permission.objects.all(),
+        many=True,
+        required=False,
+        allow_empty=False,
+        error_messages={
+            'does_not_exist': 'One or more permissions do not exist.',
+            'incorrect_type': 'Permission IDs must be valid integers.',
+            'empty': 'At least one permission is required.'
+        }
+    )
+
     profiles_details = serializers.SerializerMethodField(read_only=True)
 
     created_by = UserAuditSerializer(read_only=True)
@@ -806,7 +875,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'first_name', 'last_name', 'email', 'communications',
-            'addresses', 'username',
+            'addresses', 'permissions', 'username',
             'profiles', 'profiles_details',
             'date_of_birth', 'gender',
             'image', 'blood_group', 'emergency_contact_name',
@@ -985,7 +1054,9 @@ class UserCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         errors = {}
 
-        if not attrs.get('profile'):
+        profile = attrs.get('profile')
+
+        if not profile:
             errors['profiles'] = [
                 'Please provide a profile ID.'
             ]
@@ -1041,11 +1112,18 @@ class UserCreateSerializer(serializers.ModelSerializer):
                 'This field is required.'
             ]
 
+        
+        if profile and not profile.permissions.exists():
+
+            if not attrs.get('user_permissions'):
+                errors['permissions'] = [
+                    'Please provide at least one permission ID.'
+                ]
+
         if errors:
             raise serializers.ValidationError(errors)
 
         return attrs
-
     def get_profiles_details(self, obj):
         profile = obj.profile
 
@@ -1065,6 +1143,46 @@ class UserCreateSerializer(serializers.ModelSerializer):
         profile = validated_data.pop('profile')
         communications = validated_data.pop('communications')
         addresses = validated_data.pop('addresses')
+
+        permissions = validated_data.pop(
+        'user_permissions',
+        []
+    )
+
+    # Lock Profile to prevent simultaneous first-user permission assignment.
+        profile = Profile.objects.select_for_update().get(
+            pk=profile.pk
+        )
+
+        # Get existing Profile permissions.
+        profile_permissions = list(
+            profile.permissions.all()
+        )
+
+        # First user: assign submitted permissions to Profile.
+        if not profile_permissions:
+
+            if not permissions:
+                raise serializers.ValidationError({
+                    'permissions': [
+                        'Please provide at least one permission ID.'
+                    ]
+                })
+
+            profile.permissions.set(permissions)
+
+            profile_permissions = list(
+                profile.permissions.all()
+            )
+
+        # Combine Profile permissions with individually submitted permissions.
+        combined_permissions = {
+            permission.id: permission
+            for permission in profile_permissions
+        }
+
+        for permission in permissions:
+            combined_permissions[permission.id] = permission
 
         email_records = [
             item for item in communications
@@ -1100,8 +1218,12 @@ class UserCreateSerializer(serializers.ModelSerializer):
         user.set_password(default_password)
         user.save()
 
+        # Assign Profile + individual permissions to user.
+        user.user_permissions.set(
+            list(combined_permissions.values())
+        )
+
         # Create one record for each communication object.
-        # Email and phone in the same object use the same database ID.
         for communication_data in communications:
 
             UserCommunication.objects.create(
@@ -1112,7 +1234,10 @@ class UserCreateSerializer(serializers.ModelSerializer):
                     if communication_data.get('phone')
                     else None
                 ),
-                is_primary=communication_data.get('is_primary', False)
+                is_primary=communication_data.get(
+                    'is_primary',
+                    False
+                )
             )
 
         # Create addresses
@@ -1227,6 +1352,44 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             'created_by', 'modified_by', 'created_at', 'updated_at'
         ]
 
+    # --------------------------------------------------
+    # DYNAMIC PROFILE HELPERS
+    # --------------------------------------------------
+
+    def get_profile_name(self, user):
+        profile = getattr(user, 'profile', None)
+
+        return (
+            profile.name.strip().lower()
+            if profile and profile.name
+            else ''
+        )
+
+    def is_super_admin(self, user):
+        return self.get_profile_name(user) == 'super admin'
+
+    def is_admin(self, user):
+        return self.get_profile_name(user) == 'admin'
+
+    def has_dynamic_permission(self, user, codename):
+
+        if self.is_super_admin(user):
+            return True
+
+        profile = getattr(user, 'profile', None)
+
+        if not profile:
+            return False
+
+        return profile.permissions.filter(
+            codename=codename,
+            content_type__app_label='users'
+        ).exists()
+
+    # --------------------------------------------------
+    # COMMUNICATION HELPERS
+    # --------------------------------------------------
+
     def get_communication_types(self, item, instance=None):
 
         types = []
@@ -1234,12 +1397,14 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         communication_id = item.get('id')
 
         if communication_id and instance:
+
             communication = UserCommunication.objects.filter(
                 id=communication_id,
                 user=instance
             ).first()
 
             if communication:
+
                 if communication.email:
                     types.append('Email')
 
@@ -1262,6 +1427,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         communication_id = item.get('id')
 
         if communication_id and instance:
+
             communication = UserCommunication.objects.filter(
                 id=communication_id,
                 user=instance
@@ -1272,12 +1438,22 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
         return None
 
+    # --------------------------------------------------
+    # ACTION VALIDATION
+    # --------------------------------------------------
+
     def validate_action(self, value):
+
         if value != 'delete':
             raise serializers.ValidationError(
                 'Invalid action. Only "delete" is allowed.'
             )
+
         return value
+
+    # --------------------------------------------------
+    # REQUEST DATA VALIDATION
+    # --------------------------------------------------
 
     def validate_request_data(self, data):
 
@@ -1297,57 +1473,206 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
         return data
 
+    # --------------------------------------------------
+    # MAIN VALIDATION
+    # --------------------------------------------------
+
     def validate(self, attrs):
 
         request = self.context.get('request')
 
         if request and self.instance:
 
-            profile = getattr(request.user, 'profile', None)
+            logged_in_user = request.user
 
-            role = profile.name if profile else ''
+            is_super_admin = self.is_super_admin(logged_in_user)
+            is_admin = self.is_admin(logged_in_user)
 
-            has_change_permission = (
-                profile.permissions.filter(
-                    codename='change_user',
-                    content_type__app_label='users'
-                ).exists()
-                if profile else False
+            logged_in_profile_name = self.get_profile_name(
+                logged_in_user
             )
 
-            is_own_data = request.user.pk == self.instance.pk
+            target_profile_name = self.get_profile_name(
+                self.instance
+            )
 
-            if 'password' in self.initial_data:
-                if not is_own_data and not has_change_permission:
-                    raise serializers.ValidationError({
-                        'password': (
-                            'You do not have permission to change '
-                            'another user password.'
+            # ------------------------------------------
+            # 1. PROTECT SUPER ADMIN ACCOUNT
+            # ------------------------------------------
+
+            if not is_super_admin:
+
+                if target_profile_name == 'super admin':
+
+                    restricted_fields = [
+                        'email',
+                        'communications',
+                        'profiles'
+                    ]
+
+                    errors = {}
+
+                    for field in restricted_fields:
+
+                        if field in self.initial_data:
+                            errors[field] = (
+                                'You do not have permission to change '
+                                'Super Admin account details.'
+                            )
+
+                    if errors:
+                        raise serializers.ValidationError(errors)
+
+                # --------------------------------------
+                # 2. PROTECT ADMIN ACCOUNT
+                # --------------------------------------
+
+                elif (
+                    target_profile_name == 'admin'
+                    and not is_admin
+                ):
+
+                    restricted_fields = [
+                        'email',
+                        'communications',
+                        'profiles'
+                    ]
+
+                    errors = {}
+
+                    for field in restricted_fields:
+
+                        if field in self.initial_data:
+                            errors[field] = (
+                                'You do not have permission to change '
+                                'Admin account details.'
+                            )
+
+                    if errors:
+                        raise serializers.ValidationError(errors)
+
+                # --------------------------------------
+                # 3. MANAGER / TEAM LEADER / DEVELOPER
+                # --------------------------------------
+
+                elif logged_in_profile_name in [
+                    'manager',
+                    'team leader',
+                    'developer'
+                ]:
+
+                    errors = {}
+
+                    if 'email' in self.initial_data:
+                        errors['email'] = (
+                            'You do not have permission to change email.'
                         )
-                    })
 
-            if is_own_data and (
-                role in ['Manager', 'Team Leader', 'Developer']
-                or not has_change_permission
+                    if 'profiles' in self.initial_data:
+                        errors['profiles'] = (
+                            'You do not have permission to change profile.'
+                        )
+
+                    # Allow phone updates, but block email changes
+                    # and primary-status changes on email records.
+                    if 'communications' in attrs:
+
+                        for item in attrs['communications']:
+
+                            communication_id = item.get('id')
+
+                            communication = None
+
+                            if communication_id:
+                                communication = (
+                                    UserCommunication.objects.filter(
+                                        id=communication_id,
+                                        user=self.instance
+                                    ).first()
+                                )
+
+                            is_email_record = bool(
+                                communication and communication.email
+                            )
+
+                            if item.get('email'):
+                                is_email_record = True
+
+                            if is_email_record and (
+                                'email' in item
+                                or 'is_primary' in item
+                            ):
+                                errors['communications'] = (
+                                    'You do not have permission to change '
+                                    'email communication or its primary status.'
+                                )
+                                break
+
+                    if errors:
+                        raise serializers.ValidationError(errors)
+
+                # --------------------------------------
+                # 4. PROFILE ASSIGNMENT RESTRICTION
+                # --------------------------------------
+
+                requested_profile = attrs.get('profile')
+
+                if requested_profile:
+
+                    requested_profile_name = (
+                        requested_profile.name.strip().lower()
+                    )
+
+                    if (
+                        is_admin
+                        and requested_profile_name == 'super admin'
+                    ):
+                        raise serializers.ValidationError({
+                            'profiles': (
+                                'Admin cannot assign Super Admin profile.'
+                            )
+                        })
+
+                    if (
+                        not is_admin
+                        and requested_profile_name in [
+                            'admin',
+                            'super admin'
+                        ]
+                    ):
+                        raise serializers.ValidationError({
+                            'profiles': (
+                                'Only Admin or Super Admin can assign '
+                                'this profile.'
+                            )
+                        })
+
+            # ------------------------------------------
+            # 5. PASSWORD PERMISSION
+            # ------------------------------------------
+
+            is_own_data = (
+                logged_in_user.pk == self.instance.pk
+            )
+
+            if (
+                'password' in self.initial_data
+                and not is_own_data
+                and not self.has_dynamic_permission(
+                    logged_in_user,
+                    'change_user'
+                )
             ):
+                raise serializers.ValidationError({
+                    'password': (
+                        'You do not have permission to change '
+                        'another user password.'
+                    )
+                })
 
-                restricted_fields = {
-                    'email': 'Email',
-                    'communications': 'Email',
-                    'profiles': 'Profile',
-                    'status': 'Status',
-                    'date_of_birth': 'Date of birth',
-                    'gender': 'Gender'
-                }
-
-                errors = {}
-
-                for field in restricted_fields:
-                    if field in self.initial_data:
-                        errors[field] = 'You do not have permission.'
-
-                if errors:
-                    raise serializers.ValidationError(errors)
+        # ----------------------------------------------
+        # 6. PRIMARY COMMUNICATION VALIDATION
+        # ----------------------------------------------
 
         communication_items = attrs.get('communications', [])
 
@@ -1384,6 +1709,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 )
             })
 
+        # ----------------------------------------------
+        # 7. PRIMARY ADDRESS VALIDATION
+        # ----------------------------------------------
+
         if 'addresses' in attrs:
 
             primary_addresses = [
@@ -1396,11 +1725,18 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                     'addresses': 'Only one primary address is allowed.'
                 })
 
+        # ----------------------------------------------
+        # 8. PRIMARY EMAIL VALIDATION
+        # ----------------------------------------------
+
         if 'email' in attrs and 'communications' in attrs:
 
             primary_email = next(
                 (
-                    self.get_communication_email(item, self.instance)
+                    self.get_communication_email(
+                        item,
+                        self.instance
+                    )
                     for item in communication_items
                     if (
                         item.get('is_primary') is True
@@ -1420,6 +1756,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                         'in the communications list.'
                     )
                 })
+
+        # ----------------------------------------------
+        # 9. COMMUNICATION AND ADDRESS ID VALIDATION
+        # ----------------------------------------------
 
         if self.instance:
 
@@ -1475,6 +1815,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                     item.get('is_primary') is True
                     and item.get('id')
                 ):
+
                     current_address = UserAddress.objects.filter(
                         id=item['id'],
                         user=self.instance
@@ -1484,6 +1825,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                         raise serializers.ValidationError({
                             'addresses': 'This address is already primary.'
                         })
+
+        # ----------------------------------------------
+        # 10. DUPLICATE COMMUNICATION EMAIL VALIDATION
+        # ----------------------------------------------
 
         communication_emails = [
             item.get('email')
@@ -1495,10 +1840,16 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             set(email.lower() for email in communication_emails)
         ):
             raise serializers.ValidationError({
-                'communications': 'Duplicate email addresses are not allowed.'
+                'communications': (
+                    'Duplicate email addresses are not allowed.'
+                )
             })
 
         return attrs
+
+    # --------------------------------------------------
+    # EMAIL VALIDATION
+    # --------------------------------------------------
 
     def validate_email(self, value):
 
@@ -1532,6 +1883,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+    # --------------------------------------------------
+    # CHECK ACTUAL CHANGES
+    # --------------------------------------------------
 
     def has_changes(self, instance, validated_data):
 
@@ -1570,22 +1925,29 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 communication_id = item.get('id')
 
                 if communication_id:
+
                     communication = UserCommunication.objects.get(
                         id=communication_id,
                         user=instance
                     )
+
                     retained_communication_ids.add(communication_id)
 
                     email = item.get('email')
                     phone = item.get('phone')
-                    is_primary = item.get('is_primary', serializers.empty)
+                    is_primary = item.get(
+                        'is_primary',
+                        serializers.empty
+                    )
 
-                    if email is not None and communication.email != email:
+                    if (
+                        email is not None
+                        and communication.email != email
+                    ):
                         return True
 
                     if phone is not None:
-                        # A phone supplied with an Email ID (or vice versa)
-                        # represents a separate new communication record.
+
                         if communication.phone is None:
                             return True
 
@@ -1611,11 +1973,12 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                         return True
 
                 else:
-                    # No ID always means create a new record.
+
                     if item.get('email') or item.get('phone'):
                         return True
 
             if is_put:
+
                 existing_communication_ids = set(
                     UserCommunication.objects.filter(
                         user=instance
@@ -1640,13 +2003,16 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 address_id = address_data.get('id')
 
                 if address_id:
+
                     address = UserAddress.objects.get(
                         id=address_id,
                         user=instance
                     )
+
                     retained_address_ids.add(address_id)
 
                     for field, value in address_data.items():
+
                         if field == 'id':
                             continue
 
@@ -1654,10 +2020,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                             return True
 
                 else:
-                    # No ID always means create a new address.
                     return True
 
             if is_put:
+
                 existing_address_ids = set(
                     UserAddress.objects.filter(
                         user=instance
@@ -1668,6 +2034,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                     return True
 
         return False
+
+    # --------------------------------------------------
+    # UPDATE
+    # --------------------------------------------------
 
     @transaction.atomic
     def update(self, instance, validated_data):
@@ -1707,6 +2077,10 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
         instance.save()
 
+        # ----------------------------------------------
+        # UPDATE COMMUNICATIONS
+        # ----------------------------------------------
+
         if communications is not serializers.empty:
 
             false_communications = []
@@ -1741,20 +2115,24 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                             communication.email = item['email']
 
                         communication.save()
+
                         records_to_process.append(
                             (communication, 'Email')
                         )
 
                         if item.get('phone'):
+
                             phone_communication = UserCommunication.objects.create(
                                 user=instance,
                                 email=None,
                                 phone=item['phone'].strip(),
                                 is_primary=False
                             )
+
                             retained_communication_ids.add(
                                 phone_communication.id
                             )
+
                             records_to_process.append(
                                 (phone_communication, 'Phone')
                             )
@@ -1765,20 +2143,24 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                             communication.phone = item['phone'].strip()
 
                         communication.save()
+
                         records_to_process.append(
                             (communication, 'Phone')
                         )
 
                         if item.get('email'):
+
                             email_communication = UserCommunication.objects.create(
                                 user=instance,
                                 email=item['email'],
                                 phone=None,
                                 is_primary=False
                             )
+
                             retained_communication_ids.add(
                                 email_communication.id
                             )
+
                             records_to_process.append(
                                 (email_communication, 'Email')
                             )
@@ -1796,29 +2178,35 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                     phone = item.get('phone')
 
                     if email:
+
                         email_communication = UserCommunication.objects.create(
                             user=instance,
                             email=email,
                             phone=None,
                             is_primary=False
                         )
+
                         retained_communication_ids.add(
                             email_communication.id
                         )
+
                         records_to_process.append(
                             (email_communication, 'Email')
                         )
 
                     if phone:
+
                         phone_communication = UserCommunication.objects.create(
                             user=instance,
                             email=None,
                             phone=phone.strip(),
                             is_primary=False
                         )
+
                         retained_communication_ids.add(
                             phone_communication.id
                         )
+
                         records_to_process.append(
                             (phone_communication, 'Phone')
                         )
@@ -1826,21 +2214,25 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 for communication, communication_type in records_to_process:
 
                     if is_primary is False:
+
                         communication.is_primary = False
                         false_communications.append(communication)
 
                     elif is_primary is True:
+
                         true_communications.append(
                             (communication, communication_type)
                         )
 
             for communication in false_communications:
+
                 communication.is_primary = False
                 communication.save()
 
             for communication, communication_type in true_communications:
 
                 if communication_type == 'Email':
+
                     current_primaries = UserCommunication.objects.filter(
                         user=instance,
                         is_primary=True,
@@ -1848,6 +2240,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                     ).exclude(id=communication.id)
 
                 else:
+
                     current_primaries = UserCommunication.objects.filter(
                         user=instance,
                         is_primary=True,
@@ -1855,15 +2248,16 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                     ).exclude(id=communication.id)
 
                 for current_primary in current_primaries:
+
                     current_primary.is_primary = False
                     current_primary.save()
 
                 communication.is_primary = True
                 communication.save()
 
-            # On PUT, keep only communication records whose IDs were supplied
-            # or records newly created from ID-less payload items.
+            # PUT: remove communication records not supplied.
             if is_put:
+
                 UserCommunication.objects.filter(
                     user=instance
                 ).exclude(
@@ -1877,6 +2271,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             ).first()
 
             if not primary_email_record:
+
                 raise serializers.ValidationError({
                     'communications': (
                         'Primary Email communication record does not exist.'
@@ -1884,6 +2279,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 })
 
             if not primary_email_record.email:
+
                 raise serializers.ValidationError({
                     'communications': (
                         'Primary Email communication must have an email address.'
@@ -1893,9 +2289,11 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             instance.email = primary_email_record.email
 
             if old_primary_email != primary_email_record.email:
+
                 new_password = (
                     f"{primary_email_record.email.split('@')[0]}@123"
                 )
+
                 instance.set_password(new_password)
 
             instance.save(update_fields=['email', 'password'])
@@ -1909,17 +2307,30 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             ).first()
 
             if not primary_email_record:
+
                 raise serializers.ValidationError({
-                    'email': 'Primary Email communication record does not exist.'
+                    'email': (
+                        'Primary Email communication record does not exist.'
+                    )
                 })
 
             primary_email_record.email = instance.email
-            primary_email_record.save(update_fields=['email'])
+
+            primary_email_record.save(
+                update_fields=['email']
+            )
 
             new_password = f"{instance.email.split('@')[0]}@123"
 
             instance.set_password(new_password)
-            instance.save(update_fields=['password'])
+
+            instance.save(
+                update_fields=['password']
+            )
+
+        # ----------------------------------------------
+        # UPDATE ADDRESSES
+        # ----------------------------------------------
 
         if addresses is not serializers.empty:
 
@@ -1944,17 +2355,20 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                         id=address_id,
                         user=instance
                     )
+
                     retained_address_ids.add(address.id)
 
                     for field, value in address_data.items():
                         setattr(address, field, value)
 
                 else:
+
                     address = UserAddress.objects.create(
                         user=instance,
                         is_primary=False,
                         **address_data
                     )
+
                     retained_address_ids.add(address.id)
 
                 if is_primary is not serializers.empty:
@@ -1968,36 +2382,41 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 else:
                     address.save()
 
-            # On PUT, remove old addresses whose IDs were not supplied.
+            # PUT: remove addresses not supplied.
             if is_put:
+
                 UserAddress.objects.filter(
                     user=instance
                 ).exclude(
                     id__in=retained_address_ids
                 ).delete()
 
-            # Automatically remove the old primary address.
+            # Remove old primary address.
             if true_addresses:
 
                 UserAddress.objects.filter(
                     user=instance,
                     is_primary=True
                 ).exclude(
-                    id__in=[address.id for address in true_addresses]
+                    id__in=[
+                        address.id
+                        for address in true_addresses
+                    ]
                 ).update(is_primary=False)
 
             # Save explicitly false addresses.
             for address in false_addresses:
+
                 address.is_primary = False
                 address.save()
 
-            # Set the new primary address.
+            # Set new primary address.
             for address in true_addresses:
+
                 address.is_primary = True
                 address.save()
 
         return instance
-
 
 #12. Client List Query Parameter Validation
 class ClientListQuerySerializer(serializers.Serializer):
@@ -2663,7 +3082,9 @@ class ProjectTypeRelatedField(serializers.RelatedField):
     def to_representation(self, value):
         return value.name
 
-#26. ProjectSerializer
+
+
+# 26. ProjectSerializer
 class ProjectSerializer(serializers.ModelSerializer):
 
     client_id = ClientDetailsField(
@@ -2781,6 +3202,42 @@ class ProjectSerializer(serializers.ModelSerializer):
             'is_deleted', 'assigned_by'
         ]
 
+    # Common dynamic permission helper
+    def has_project_permission(self, codename):
+
+        request = self.context.get('request')
+
+        if not request or not request.user.is_authenticated:
+            return False
+
+        user = request.user
+        profile = getattr(user, 'profile', None)
+
+        # Super Admin has full access
+        if profile and profile.name.strip().lower() == 'super admin':
+            return True
+
+        if not profile:
+            return False
+
+        return profile.permissions.filter(
+            codename=codename,
+            content_type__app_label='users'
+        ).exists()
+
+    def is_super_admin(self):
+
+        request = self.context.get('request')
+
+        if not request or not request.user.is_authenticated:
+            return False
+
+        profile = getattr(request.user, 'profile', None)
+
+        return bool(
+            profile and profile.name.strip().lower() == 'super admin'
+        )
+
     def get_assigned_by(self, instance):
 
         request = self.context.get('request')
@@ -2895,51 +3352,43 @@ class ProjectSerializer(serializers.ModelSerializer):
             )
 
         if value.isdigit():
-            status = ProjectStatus.objects.filter(
+
+            project_status = ProjectStatus.objects.filter(
                 id=int(value),
                 is_active=True
             ).first()
 
-            if not status:
+            if not project_status:
                 raise serializers.ValidationError(
                     'Invalid project status ID. Please select a valid status.'
                 )
 
-            return status
+            return project_status
 
-        status = ProjectStatus.objects.filter(
+        project_status = ProjectStatus.objects.filter(
             name__iexact=value,
             is_active=True
         ).first()
 
-        if not status:
+        if not project_status:
             raise serializers.ValidationError(
                 'Invalid project status. Please select a valid status.'
             )
 
-        return status
+        return project_status
 
     def validate(self, attrs):
-
-        request = self.context.get('request')
 
         if 'status' in attrs:
             attrs['project_status_master'] = attrs.pop('status')
 
         # Dynamic permission check for changing project type
-        if 'project_type_master' in attrs and self.instance is not None:
+        if (
+            'project_type_master' in attrs
+            and self.instance is not None
+        ):
 
-            profile = getattr(request.user, 'profile', None) if request else None
-
-            has_permission = (
-                profile.permissions.filter(
-                    codename='change_project',
-                    content_type__app_label='users'
-                ).exists()
-                if profile else False
-            )
-
-            if not has_permission:
+            if not self.has_project_permission('change_project'):
                 raise serializers.ValidationError({
                     'type': 'You do not have permission to change the project type.'
                 })
@@ -2957,7 +3406,9 @@ class ProjectSerializer(serializers.ModelSerializer):
             )
 
             if manager is serializers.empty or manager is None:
-                errors['assigned_manager'] = 'Please assign a Manager to this project.'
+                errors['assigned_manager'] = (
+                    'Please assign a Manager to this project.'
+                )
 
             if errors:
                 raise serializers.ValidationError(errors)
@@ -2987,7 +3438,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         if not value:
             raise serializers.ValidationError(
-                "Project title cannot be empty."
+                'Project title cannot be empty.'
             )
 
         queryset = Project.objects.filter(
@@ -3002,12 +3453,65 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         if queryset.exists():
             raise serializers.ValidationError(
-                "Project with this title already exists."
+                'Project with this title already exists.'
             )
 
         return value
 
+    
+    
+    # Dynamic permission for adding attachments
+    
     def validate_new_attachments(self, files):
+
+        if not files:
+            return files
+
+        # All users need add_project permission
+        if not self.has_project_permission('add_project'):
+            raise serializers.ValidationError(
+                'You do not have permission to add project attachments.'
+            )
+
+        # Non-creators can upload only if:
+        # 1. Project was created by Super Admin/Admin, OR
+        # 2. User is the assigned Manager.
+        if self.instance is not None and not self.is_super_admin():
+
+            user = self.context['request'].user
+
+            if self.instance.created_by_id != user.id:
+
+                creator_profile = getattr(
+                    self.instance.created_by,
+                    'profile',
+                    None
+                )
+
+                creator_role = (
+                    creator_profile.name.strip().lower()
+                    if creator_profile else ''
+                )
+
+                is_admin_created = creator_role in [
+                    'super admin',
+                    'admin'
+                ]
+
+                is_assigned_manager = (
+                    getattr(self.instance, 'assigned_manager_id', None)
+                    == user.id
+                    and getattr(
+                        getattr(user, 'profile', None),
+                        'name',
+                        ''
+                    ).strip().lower() == 'manager'
+                )
+
+                if not is_admin_created and not is_assigned_manager:
+                    raise serializers.ValidationError(
+                        'You can only add attachments to projects created by you, Super Admin, Admin or assigned to you as Manager.'
+                    )
 
         allowed_extensions = [
             '.pdf', '.txt', '.xls', '.xlsx',
@@ -3015,7 +3519,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             '.png', '.gif'
         ]
 
-        max_size = 10 * 1024 * 1024  # 10 MB per file
+        max_size = 10 * 1024 * 1024
 
         for file in files:
 
@@ -3033,6 +3537,9 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         return files
 
+
+    # Dynamic permission for deleting attachments
+    
     def validate_delete_attachment_ids(self, ids):
 
         if self.instance is None:
@@ -3050,9 +3557,10 @@ class ProjectSerializer(serializers.ModelSerializer):
                 'All attachment IDs must be positive integers.'
             )
 
-        attachments = self.instance.attachments.filter(
-            id__in=ids
-        )
+        if not ids:
+            return ids
+
+        attachments = self.instance.attachments.filter(id__in=ids)
 
         existing_ids = set(
             attachments.values_list('id', flat=True)
@@ -3073,41 +3581,53 @@ class ProjectSerializer(serializers.ModelSerializer):
             )
 
         user = request.user
-        role = user.profile.name if user.profile else ''
 
-        if role == 'Super Admin':
+        # Super Admin can delete any attachment
+        if self.is_super_admin():
             return ids
 
-        elif role == 'Admin':
-
-            if self.instance.created_by_id != user.id:
-                raise serializers.ValidationError(
-                    'You can only delete attachments from projects created by you.'
-                )
-
-            super_admin_attachments = attachments.filter(
-                uploaded_by__profile__name__iexact='Super Admin'
-            )
-
-            if super_admin_attachments.exists():
-                raise serializers.ValidationError(
-                    'You cannot delete attachments uploaded by Super Admin.'
-                )
-
-        elif role == 'Manager':
-
-            unauthorized_attachments = attachments.exclude(
-                uploaded_by=user
-            )
-
-            if unauthorized_attachments.exists():
-                raise serializers.ValidationError(
-                    'You can only delete attachments uploaded by you.'
-                )
-
-        else:
+        # Other users need delete_project permission
+        if not self.has_project_permission('delete_project'):
             raise serializers.ValidationError(
                 'You do not have permission to delete attachments.'
+            )
+
+        profile = getattr(user, 'profile', None)
+
+        user_role = (
+            profile.name.strip().lower()
+            if profile else ''
+        )
+
+        # Super Admin uploaded attachments are protected
+        if attachments.filter(
+            uploaded_by__profile__name__iexact='Super Admin'
+        ).exists():
+            raise serializers.ValidationError(
+                'You cannot delete attachments uploaded by Super Admin.'
+            )
+
+        # Admin can delete non-Super-Admin attachments
+        if user_role == 'admin':
+            return ids
+
+        # Admin uploaded attachments are protected from other roles
+        if attachments.filter(
+            uploaded_by__profile__name__iexact='Admin'
+        ).exists():
+            raise serializers.ValidationError(
+                'You cannot delete attachments uploaded by Admin.'
+            )
+
+        # Manager, Team Leader and Developer can delete only
+        # attachments uploaded by themselves.
+        unauthorized_attachments = attachments.exclude(
+            uploaded_by=user
+        )
+
+        if unauthorized_attachments.exists():
+            raise serializers.ValidationError(
+                'You can only delete attachments uploaded by you.'
             )
 
         return ids
@@ -3120,10 +3640,12 @@ class ProjectSerializer(serializers.ModelSerializer):
         project = Project.objects.create(**validated_data)
 
         request = self.context.get('request')
-        uploaded_by = None
 
-        if request and request.user.is_authenticated:
-            uploaded_by = request.user
+        uploaded_by = (
+            request.user
+            if request and request.user.is_authenticated
+            else None
+        )
 
         for file in files:
             ProjectAttachment.objects.create(
@@ -3148,6 +3670,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         instance = super().update(instance, validated_data)
 
         request = self.context.get('request')
+
         uploaded_by = (
             request.user
             if request and request.user.is_authenticated
@@ -3594,6 +4117,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = Profile
         fields = ['id', 'role', 'is_default']
 
+
 #31. Profile Create, Update and Validation Serializer
 class ProfileCRUDSerializer(serializers.ModelSerializer):
 
@@ -3611,10 +4135,41 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
         }
     )
 
+    permissions = serializers.PrimaryKeyRelatedField(
+        queryset=Permission.objects.filter(
+            content_type__app_label='users'
+        ).exclude(
+            content_type__model__in=[
+                'useraddress',
+                'usercommunication'
+            ]
+        ),
+        many=True,
+        required=False
+    )
+
     class Meta:
         model = Profile
-        fields = ['id', 'role', 'is_default']
+        fields = [
+            'id',
+            'role',
+            'is_default',
+            'permissions'
+        ]
         read_only_fields = ['id', 'is_default']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+
+        request = self.context.get('request')
+
+        if request and request.method in ['PUT', 'PATCH']:
+            if 'permissions' not in request.data:
+                data.pop('permissions', None)
+        else:
+            data.pop('permissions', None)
+
+        return data
 
     def to_internal_value(self, data):
 
@@ -3644,19 +4199,19 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
                 "Role must contain only alphabetic characters."
             )
 
-        # Check whether profile role is already updated
+        # Prevent updating with the same role name
         if self.instance and value.lower() == self.instance.name.lower():
             raise serializers.ValidationError(
                 "Profile is already updated."
             )
 
-        if value.lower() in [
-            role.lower() for role in Profile.DEFAULT_PROFILES
-        ]:
+        # Do not allow role/name changes when profile is assigned to users
+        if self.instance and self.instance.users.exists():
             raise serializers.ValidationError(
-                "This role is reserved for default profiles."
+                "This profile is currently in use. Its role/name cannot be changed, but permissions can be updated."
             )
 
+        # Check duplicate role names
         queryset = Profile.objects.filter(name__iexact=value)
 
         if self.instance:
@@ -3669,36 +4224,112 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
 
         return value
 
+    def validate_permissions(self, value):
+
+        permission_ids = [permission.id for permission in value]
+
+        if len(permission_ids) != len(set(permission_ids)):
+            raise serializers.ValidationError(
+                "Duplicate permissions are not allowed."
+            )
+
+        return value
+
+    
     # Create Custom Profile
     def create(self, validated_data):
 
-        role = validated_data['name']
-        validated_data['is_default'] = True
+        permissions = validated_data.pop('permissions', [])
 
-        return Profile.objects.create(
-            name=role,
-            profile_data={"role": role},
-            is_default=True,
-            created_by=validated_data.get('created_by')
+        role = validated_data['name']
+        created_by = validated_data.get('created_by')
+
+        creator_profile = getattr(created_by, 'profile', None)
+
+        # Only Super Admin and Admin-created profiles are default
+        is_default = (
+            creator_profile is not None
+            and creator_profile.name in ['Super Admin', 'Admin']
         )
 
+        profile = Profile.objects.create(
+            name=role,
+            profile_data={"role": role},
+            is_default=is_default,
+            created_by=created_by
+        )
+
+        profile.permissions.set(permissions)
+
+        return profile
+
     # Update Custom Profile
+    @transaction.atomic
     def update(self, instance, validated_data):
+
+        permissions = validated_data.pop('permissions', None)
 
         role = validated_data.get('name', instance.name)
 
-        instance.name = role
-        instance.profile_data = {
-            **(instance.profile_data or {}),
-            "role": role
-        }
+        # Update role only when supplied
+        if 'name' in validated_data:
+            instance.name = role
+            instance.profile_data = {
+                **(instance.profile_data or {}),
+                "role": role
+            }
 
         if 'modified_by' in validated_data:
             instance.modified_by = validated_data['modified_by']
 
         instance.save()
 
+        if permissions is not None:
+
+            # Get existing Profile permission IDs
+            old_permission_ids = set(
+                instance.permissions.values_list('id', flat=True)
+            )
+
+            # Get new Profile permission IDs
+            new_permission_ids = {
+                permission.id for permission in permissions
+            }
+
+            # Find removed Profile permissions
+            removed_permission_ids = (
+                old_permission_ids - new_permission_ids
+            )
+
+            # Update Profile permissions
+            instance.permissions.set(permissions)
+
+            # Get all users belonging to this Profile
+            users = User.objects.filter(
+                profile=instance
+            ).select_for_update()
+
+            removed_permissions = list(
+                Permission.objects.filter(
+                    id__in=removed_permission_ids
+                )
+            )
+
+            # Synchronize associated users
+            for user in users:
+
+                if not permissions:
+                    user.user_permissions.clear()
+                    continue
+
+                user.user_permissions.add(*permissions)
+
+                if removed_permissions:
+                    user.user_permissions.remove(*removed_permissions)
+
         return instance
+
+
 
 #32.Profile Role Query Parameter Validation
 class ProfileRoleQuerySerializer(serializers.Serializer):
@@ -3728,6 +4359,7 @@ class ProfileRoleQuerySerializer(serializers.Serializer):
         return data
 
 #33. Profile Detail Action Validation
+
 class ProfileDetailActionSerializer(serializers.Serializer):
 
     pk = serializers.CharField(
@@ -3759,25 +4391,32 @@ class ProfileDetailActionSerializer(serializers.Serializer):
             })
 
         action = self.context.get('action')
+        request_data = self.context.get('request_data', {})
 
-        # Only system default profiles are protected
-        if profile.is_default and profile.created_by_id is None:
+        # Check whether profile is assigned to any user
+        is_in_use = profile.users.exists()
 
-            if action in ['put', 'patch']:
+        # In-use profile cannot be deleted
+        if action == 'delete' and is_in_use:
+            raise serializers.ValidationError({
+                'profile_in_use':
+                    'This profile is currently in use and cannot be deleted.'
+            })
+
+        # In-use profile name cannot be changed.
+        # Permission updates are still allowed.
+        if action in ['put', 'patch'] and is_in_use:
+
+            if 'role' in request_data:
                 raise serializers.ValidationError({
-                    'default_profile':
-                        'System default profiles cannot be updated.'
-                })
-
-            if action == 'delete':
-                raise serializers.ValidationError({
-                    'default_profile':
-                        'System default profiles cannot be deleted.'
+                    'profile_in_use':
+                        'This profile is currently in use. Its role/name cannot be changed, but permissions can be updated.'
                 })
 
         attrs['profile'] = profile
 
         return attrs
+
 
 #34.Profile Users Query Parameter Validation
 class ProfileUsersQuerySerializer(serializers.Serializer):
@@ -4000,6 +4639,20 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at'
         ]
+    def has_task_permission(self, user, codename):
+
+        if not user or not user.is_authenticated:
+            return False
+
+        profile = getattr(user, 'profile', None)
+
+        if not profile:
+            return False
+
+        return profile.permissions.filter(
+            codename=codename,
+            content_type__app_label='users'
+        ).exists()
 
     def get_project(self, obj):
 
@@ -4154,9 +4807,29 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
 
             user = request.user
             profile = getattr(user, 'profile', None)
-            role = profile.name if profile else ''
+            role = profile.name.strip().lower() if profile else ''
 
-            # Creator-based update permissions
+            is_super_admin = role == 'super admin'
+
+            # Dynamic permission check for CREATE
+            if self.instance is None and not is_super_admin:
+
+                if not self.has_task_permission(user, 'add_projecttask'):
+
+                    raise serializers.ValidationError({
+                        'error': 'You do not have permission to create tasks.'
+                    })
+
+            # Dynamic permission check for UPDATE
+            if self.instance and not is_super_admin:
+
+                if not self.has_task_permission(user, 'change_projecttask'):
+
+                    raise serializers.ValidationError({
+                        'error': 'You do not have permission to update tasks.'
+                    })
+
+            # Existing creator-based update workflow
             if self.instance:
 
                 creator = self.instance.created_by
@@ -4167,25 +4840,25 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                 )
 
                 creator_role = (
-                    creator_profile.name
+                    creator_profile.name.strip().lower()
                     if creator_profile else ''
                 )
 
                 full_access = False
                 allowed_fields = None
 
-                # Super Admin: Full access to every task
-                if role == 'Super Admin':
+                # Super Admin: Full access
+                if is_super_admin:
 
                     full_access = True
 
-                # Admin: Full access to Admin, Manager and TL tasks
-                elif role == 'Admin':
+                # Admin: Existing creator restrictions
+                elif role == 'admin':
 
                     if creator_role in [
-                        'Admin',
-                        'Manager',
-                        'Team Leader'
+                        'admin',
+                        'manager',
+                        'team leader'
                     ]:
                         full_access = True
 
@@ -4195,12 +4868,12 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                             'task_status'
                         }
 
-                # Manager: Full access to Manager and TL tasks
-                elif role == 'Manager':
+                # Manager: Existing creator restrictions
+                elif role == 'manager':
 
                     if creator_role in [
-                        'Manager',
-                        'Team Leader'
+                        'manager',
+                        'team leader'
                     ]:
                         full_access = True
 
@@ -4210,8 +4883,8 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                             'task_status'
                         }
 
-                # Team Leader: Only own-created tasks
-                elif role == 'Team Leader':
+                # Team Leader: Only own-created tasks get full access
+                elif role == 'team leader':
 
                     if user.id == self.instance.created_by_id:
 
@@ -4223,12 +4896,20 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                             'error': 'You do not have permission.'
                         })
 
-                # Developer: Only task status
-                elif role == 'Developer':
+                # Developer:
+                # Own-created task: Full access
+                # Other task: Only task status
+                elif role == 'developer':
 
-                    allowed_fields = {
-                        'task_status'
-                    }
+                    if user.id == self.instance.created_by_id:
+
+                        full_access = True
+
+                    else:
+
+                        allowed_fields = {
+                            'task_status'
+                        }
 
                 else:
 
@@ -4236,7 +4917,7 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                         'error': 'You do not have permission.'
                     })
 
-                # Check restricted fields
+                # Existing restricted-field validation
                 if not full_access:
 
                     provided_fields = set(request.data.keys())
@@ -4259,25 +4940,30 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                 self.instance.project if self.instance else None
             )
 
-            if role == 'Admin' and project and self.instance is None:
+            # Existing Admin project restriction
+            if role == 'admin' and project and self.instance is None:
 
                 if (
                     project.created_by
                     and project.created_by.profile
                     and project.created_by.profile.name.strip().lower() == 'super admin'
                 ):
+
                     raise serializers.ValidationError({
                         'project_id': 'You cannot create tasks in projects created by Super Admin.'
                     })
 
-            if role == 'Manager' and self.instance is None:
+            # Existing Manager assigned-project restriction
+            if role == 'manager' and self.instance is None:
 
                 if project and project.assigned_manager_id != user.id:
+
                     raise serializers.ValidationError({
                         'project_id': 'You can create tasks only in your assigned projects.'
                     })
 
-            if role == 'Team Leader':
+            # Existing Team Leader ProjectMapping workflow
+            if role == 'team leader':
 
                 mapping = ProjectMapping.objects.filter(
                     project=project,
@@ -4285,11 +4971,13 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                 ).first()
 
                 if not mapping:
+
                     raise serializers.ValidationError({
                         'project_id': 'You can create tasks only in projects assigned to you.'
                     })
 
                 if self.instance is None and not attrs.get('developers'):
+
                     raise serializers.ValidationError({
                         'developers': 'Please assign at least one Developer to the task.'
                     })
@@ -4299,16 +4987,18 @@ class ProjectTaskSerializer(serializers.ModelSerializer):
                 if developer and not mapping.developers.filter(
                     id=developer.id
                 ).exists():
+
                     raise serializers.ValidationError({
                         'developers': 'Developer is not assigned to this project.'
                     })
 
                 if attrs.get('team_leader'):
+
                     raise serializers.ValidationError({
                         'team_leader': 'Team Leaders cannot assign tasks to other Team Leaders.'
                     })
 
-            # Check SubTask completion before completing Task
+            # Existing SubTask completion validation
             if (
                 self.instance
                 and attrs.get('task_status', '').strip().lower() in [
@@ -5132,44 +5822,63 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class PermissionDetailSerializer(serializers.ModelSerializer):
 
+    permission = serializers.CharField(
+        source='codename',
+        read_only=True
+    )
+
+    class Meta:
+        model = Permission
+        fields = ['id', 'permission']
 
 
 class ProfilePermissionSerializer(serializers.Serializer):
 
-    permissions = serializers.ListField(
-        child=serializers.CharField(
-            allow_blank=False,
-            trim_whitespace=True
-        ),
-        required=True,
-        allow_empty=True,
-        error_messages={
-            'required': 'Please provide permissions.',
-            'not_a_list': 'Permissions must be a list.'
-        }
+    permission = PermissionDetailSerializer(
+        many=True,
+        read_only=True
     )
 
-    def validate_permissions(self, value):
 
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError(
-                "Duplicate permissions are not allowed."
-            )
 
-        permission_objects = []
 
-        for codename in value:
-            try:
-                permission = Permission.objects.get(
-                    codename=codename,
-                    content_type__app_label='users'
-                )
-            except Permission.DoesNotExist:
-                raise serializers.ValidationError(
-                    f"Permission '{codename}' does not exist."
-                )
+# class ProfilePermissionSerializer(serializers.Serializer):
 
-            permission_objects.append(permission)
+#     permissions = serializers.ListField(
+#         child=serializers.CharField(
+#             allow_blank=False,
+#             trim_whitespace=True
+#         ),
+#         required=True,
+#         allow_empty=True,
+#         error_messages={
+#             'required': 'Please provide permissions.',
+#             'not_a_list': 'Permissions must be a list.'
+#         }
+#     )
 
-        return permission_objects
+#     def validate_permissions(self, value):
+
+#         if len(value) != len(set(value)):
+#             raise serializers.ValidationError(
+#                 "Duplicate permissions are not allowed."
+#             )
+
+#         permission_objects = []
+
+#         for codename in value:
+#             try:
+#                 permission = Permission.objects.get(
+#                     codename=codename,
+#                     content_type__app_label='users'
+#                 )
+#             except Permission.DoesNotExist:
+#                 raise serializers.ValidationError(
+#                     f"Permission '{codename}' does not exist."
+#                 )
+
+#             permission_objects.append(permission)
+
+#         return permission_objects
