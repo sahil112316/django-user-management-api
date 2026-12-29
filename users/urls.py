@@ -2,6 +2,7 @@
 from django.urls import path
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+from .views import IssueListCreateAPIView, IssueDetailAPIView
 
 from .views import (
     UserListCreateAPIView,
@@ -279,11 +280,16 @@ urlpatterns = [
         name='invalid-root-url'
     ),
 
+    path('issues/', IssueListCreateAPIView.as_view(), name='issue-list-create'),
+    path('issues/<int:pk>/', IssueDetailAPIView.as_view(), name='issue-detail'),
+
     # Invalid API URL - Catch All Methods
     path(
         '<path:invalid_path>',
         invalid_api_url,
         name='invalid-api-url'
     ),
+
+
     
 ]

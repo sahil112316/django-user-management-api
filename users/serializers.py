@@ -2,7 +2,10 @@ from datetime import timedelta
 from django.core.mail import send_mail
 from django.utils import timezone
 from django.db.models import Q
+from .models import Issue
 from django.conf import settings
+import logging
+logger = logging.getLogger(__name__)
 from django.utils.dateparse import parse_date
 import json
 from django.db import transaction
@@ -19,7 +22,6 @@ from .models import (
 )
 
 #1. Project Manager Assignment Field
-
 class FlexibleManagerField(serializers.RelatedField):
     queryset = User.objects.all()
 
@@ -89,9 +91,7 @@ class FlexibleManagerField(serializers.RelatedField):
 
         return user
 
-
 # 2. User Login Serializer
-
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField(
         required=True,
@@ -1271,7 +1271,6 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return user
 
 #11. User Update Serializer
-
 class UserUpdateSerializer(serializers.ModelSerializer):
 
     profiles = serializers.PrimaryKeyRelatedField(
@@ -1352,9 +1351,6 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             'created_by', 'modified_by', 'created_at', 'updated_at'
         ]
 
-    # --------------------------------------------------
-    # DYNAMIC PROFILE HELPERS
-    # --------------------------------------------------
 
     def get_profile_name(self, user):
         profile = getattr(user, 'profile', None)
@@ -1386,9 +1382,6 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             content_type__app_label='users'
         ).exists()
 
-    # --------------------------------------------------
-    # COMMUNICATION HELPERS
-    # --------------------------------------------------
 
     def get_communication_types(self, item, instance=None):
 
@@ -2255,6 +2248,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 communication.is_primary = True
                 communication.save()
 
+
             # PUT: remove communication records not supplied.
             if is_put:
 
@@ -2263,7 +2257,8 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 ).exclude(
                     id__in=retained_communication_ids
                 ).delete()
-
+            
+            # Ensure one primary email exists.
             primary_email_record = UserCommunication.objects.filter(
                 user=instance,
                 email__isnull=False,
@@ -2272,6 +2267,31 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
             if not primary_email_record:
 
+                fallback_email_record = UserCommunication.objects.filter(
+                    user=instance,
+                    email__isnull=False,
+                    id__in=retained_communication_ids
+                ).order_by('id').first()
+
+                if fallback_email_record:
+
+                    # Clear conflicting primary records first.
+                    UserCommunication.objects.filter(
+                        user=instance,
+                        is_primary=True
+                    ).exclude(
+                        id=fallback_email_record.id
+                    ).update(is_primary=False)
+
+                    fallback_email_record.is_primary = True
+                    fallback_email_record.save(
+                        update_fields=['is_primary']
+                    )
+
+                    primary_email_record = fallback_email_record
+
+
+            if not primary_email_record:
                 raise serializers.ValidationError({
                     'communications': (
                         'Primary Email communication record does not exist.'
@@ -2279,7 +2299,6 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 })
 
             if not primary_email_record.email:
-
                 raise serializers.ValidationError({
                     'communications': (
                         'Primary Email communication must have an email address.'
@@ -2297,6 +2316,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 instance.set_password(new_password)
 
             instance.save(update_fields=['email', 'password'])
+
 
         elif 'email' in self.initial_data:
 
@@ -2698,7 +2718,6 @@ class UserClientSerializer(serializers.ModelSerializer):
 
         return instance
 
-
 #15. Project Client Details Serializer
 class ProjectClientSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(
@@ -3081,8 +3100,6 @@ class ProjectTypeRelatedField(serializers.RelatedField):
 
     def to_representation(self, value):
         return value.name
-
-
 
 # 26. ProjectSerializer
 class ProjectSerializer(serializers.ModelSerializer):
@@ -4117,7 +4134,6 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = Profile
         fields = ['id', 'role', 'is_default']
 
-
 #31. Profile Create, Update and Validation Serializer
 class ProfileCRUDSerializer(serializers.ModelSerializer):
 
@@ -4329,8 +4345,6 @@ class ProfileCRUDSerializer(serializers.ModelSerializer):
 
         return instance
 
-
-
 #32.Profile Role Query Parameter Validation
 class ProfileRoleQuerySerializer(serializers.Serializer):
 
@@ -4359,7 +4373,6 @@ class ProfileRoleQuerySerializer(serializers.Serializer):
         return data
 
 #33. Profile Detail Action Validation
-
 class ProfileDetailActionSerializer(serializers.Serializer):
 
     pk = serializers.CharField(
@@ -4416,7 +4429,6 @@ class ProfileDetailActionSerializer(serializers.Serializer):
         attrs['profile'] = profile
 
         return attrs
-
 
 #34.Profile Users Query Parameter Validation
 class ProfileUsersQuerySerializer(serializers.Serializer):
@@ -5350,6 +5362,8 @@ class ProjectPercentageSerializer(serializers.ModelSerializer):
             2
         )
 
+
+
 #45. ProjectSubTaskSerializer
 class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
@@ -5486,12 +5500,17 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
         if not obj.task:
             return None
 
-        return {
+        data = {
             'id': obj.task.id,
             'task_title': obj.task.task_title,
             'project_id': obj.task.project_id,
             'project_title': obj.task.project.project_title,
-            'team_leader': [
+        }
+
+        team_leaders = obj.task.team_leader.all()
+
+        if team_leaders.exists():
+            data['team_leader'] = [
                 {
                     'id': leader.id,
                     'username': leader.username,
@@ -5499,9 +5518,10 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                     'last_name': leader.last_name,
                     'email': leader.email
                 }
-                for leader in obj.task.team_leader.all()
+                for leader in team_leaders
             ]
-        }
+
+        return data
 
     def get_comment(self, obj):
 
@@ -5605,7 +5625,6 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                 })
 
             attrs['action'] = action
-
             return attrs
 
         request = self.context.get('request')
@@ -5636,21 +5655,22 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
             profile = getattr(user, 'profile', None)
             role = profile.name if profile else ''
 
-            # Super Admin, Admin, Manager and Team Leader can create SubTasks.
+            # CREATE VALIDATION
             if self.instance is None and role not in [
                 'Super Admin',
                 'Admin',
                 'Manager',
-                'Team Leader'
+                'Team Leader',
+                'Developer'
             ]:
                 raise serializers.ValidationError({
                     'task_id': (
-                        'Only Super Admin, Admin, Manager and '
-                        'Team Leaders can create SubTasks.'
+                        'Only Super Admin, Admin, Manager, '
+                        'Team Leaders and Developers can create SubTasks.'
                     )
                 })
 
-            # UPDATE PERMISSIONS
+            # UPDATE VALIDATION
             if self.instance is not None:
 
                 incoming_fields = set(self.initial_data.keys())
@@ -5713,39 +5733,48 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
 
                 elif role == 'Developer':
 
-                    if self.instance.developer_id != user.id:
-                        raise serializers.ValidationError({
-                            'error': (
-                                'You can update only SubTasks assigned to you.'
-                            )
-                        })
+                    # Developer's own-created SubTask: Full Update
+                    if self.instance.created_by_id == user.id:
+                        pass
 
-                    allowed_fields = {'task_status'}
+                    else:
+                        # Other assigned SubTasks: Status-only Update
+                        if self.instance.developer_id != user.id:
+                            raise serializers.ValidationError({
+                                'error': (
+                                    'You can update only SubTasks assigned to you.'
+                                )
+                            })
 
-                    if not incoming_fields.issubset(allowed_fields):
-                        raise serializers.ValidationError({
-                            'error': (
-                                'You can update only Task Status '
-                                'of your assigned SubTask.'
-                            )
-                        })
+                        allowed_fields = {'task_status'}
+
+                        if not incoming_fields.issubset(allowed_fields):
+                            raise serializers.ValidationError({
+                                'error': (
+                                    'You can update only Task Status '
+                                    'of your assigned SubTask.'
+                                )
+                            })
 
                 else:
                     raise serializers.ValidationError({
-                        'error': 'You do not have permission to update this SubTask.'
+                        'error': (
+                            'You do not have permission to update this SubTask.'
+                        )
                     })
 
             if task:
 
                 project = task.project
 
-                # Admin cannot create SubTasks in Super Admin-created projects
+                # Admin cannot create in Super Admin-created projects
                 if role == 'Admin' and self.instance is None:
 
                     if (
                         project.created_by
                         and project.created_by.profile
-                        and project.created_by.profile.name.lower() == 'super admin'
+                        and project.created_by.profile.name.lower()
+                        == 'super admin'
                     ):
                         raise serializers.ValidationError({
                             'task_id': (
@@ -5754,7 +5783,7 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                             )
                         })
 
-                # Manager can access only assigned projects
+                # Manager: Only assigned projects
                 elif role == 'Manager':
 
                     if project.assigned_manager_id != user.id:
@@ -5765,7 +5794,7 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                             )
                         })
 
-                # Team Leader can access only mapped projects
+                # Team Leader: Only mapped projects and assigned Tasks
                 elif role == 'Team Leader':
 
                     is_mapped = ProjectMapping.objects.filter(
@@ -5791,32 +5820,32 @@ class ProjectSubTaskSerializer(serializers.ModelSerializer):
                             )
                         })
 
-                # Developer cannot create SubTasks
-                elif role == 'Developer':
+                # Developer: Create only in assigned Tasks
+                elif role == 'Developer' and self.instance is None:
 
-                    if self.instance is None:
+                    if not task.developers.filter(
+                        id=user.id
+                    ).exists():
                         raise serializers.ValidationError({
-                            'task_id': 'Developers cannot create SubTasks.'
+                            'task_id': (
+                                'You can create SubTasks '
+                                'only in your assigned tasks.'
+                            )
                         })
 
-            # Check Developer assignment
+            # Developer assignment validation
+            # Check Developer against the selected Task, not ProjectMapping
             if task and developer:
 
-                mapping = ProjectMapping.objects.filter(
-                    project_id=task.project_id
-                ).first()
-
-                is_developer_assigned = False
-
-                if mapping:
-
-                    is_developer_assigned = mapping.developers.filter(
-                        id=developer.id
-                    ).exists()
+                is_developer_assigned = task.developers.filter(
+                    id=developer.id
+                ).exists()
 
                 if not is_developer_assigned:
                     raise serializers.ValidationError({
-                        'developer': 'Developer is not assigned to this project.'
+                        'developer': (
+                            'Developer is not assigned to this task.'
+                        )
                     })
 
         return attrs
@@ -5882,3 +5911,181 @@ class ProfilePermissionSerializer(serializers.Serializer):
 #             permission_objects.append(permission)
 
 #         return permission_objects
+
+
+# Issue Serializer
+class IssueSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Issue
+
+        fields = [
+            'id',
+            'title',
+            'description',
+            'project',
+            'task',
+            'subtask',
+            'developer',
+            'status',
+            'priority',
+            'resolved_at',
+            'created_by',
+            'modified_by',
+            'created_at',
+            'updated_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'resolved_at',
+            'created_by',
+            'modified_by',
+            'created_at',
+            'updated_at',
+        ]
+
+    def create(self, validated_data):
+
+        # Create Issue first
+        issue = super().create(validated_data)
+
+        developer = issue.developer
+
+        # Get Developer's primary email
+        recipient_email = developer.email
+
+        if not recipient_email:
+            primary_email = developer.communications.filter(
+                is_primary_email=True
+            ).first()
+
+            if primary_email:
+                recipient_email = primary_email.email
+
+        # Send email to assigned Developer
+        if recipient_email:
+
+            subject = f"New Issue Assigned: {issue.title}"
+
+            message = f"""
+Hello {developer.first_name or developer.username},
+
+A new issue has been assigned to you.
+
+Issue Details:
+
+Title: {issue.title}
+
+Description: {issue.description}
+
+Project: {issue.project.project_title}
+
+Task: {issue.task.task_title}
+
+SubTask: {issue.subtask.sub_task_title}
+
+Priority: {issue.priority}
+
+Status: {issue.status}
+
+Please check the issue and take the necessary action.
+
+Regards,
+User Management Team
+"""
+
+            try:
+
+                send_mail(
+                    subject=subject,
+                    message=message,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[recipient_email],
+                    fail_silently=False
+                )
+
+            except Exception:
+
+                logger.exception(
+                    "Issue email notification failed for Issue ID %s",
+                    issue.id
+                )
+
+        return issue
+
+    def validate(self, attrs):
+
+        request = self.context.get('request')
+        user = request.user if request else None
+
+        if not user or not user.is_authenticated:
+            raise serializers.ValidationError(
+                "Authentication required."
+            )
+
+        # Check add permission
+        if self.instance is None:
+
+            if not user.has_perm('users.add_issue'):
+                raise serializers.ValidationError(
+                    "You do not have permission to create an issue."
+                )
+
+        # Check change permission
+        else:
+
+            if not user.has_perm('users.change_issue'):
+                raise serializers.ValidationError(
+                    "You do not have permission to update an issue."
+                )
+
+            # Assigned user can update only status
+            if self.instance.developer_id == user.id:
+
+                allowed_fields = {'status'}
+
+                extra_fields = set(attrs.keys()) - allowed_fields
+
+                if extra_fields:
+                    raise serializers.ValidationError(
+                        "You can only update the status of your assigned issue."
+                    )
+
+        # Get project
+        project = attrs.get(
+            'project',
+            self.instance.project if self.instance else None
+        )
+
+        # Get task
+        task = attrs.get(
+            'task',
+            self.instance.task if self.instance else None
+        )
+
+        # Get subtask
+        subtask = attrs.get(
+            'subtask',
+            self.instance.subtask if self.instance else None
+        )
+
+        # Get developer
+        developer = attrs.get(
+            'developer',
+            self.instance.developer if self.instance else None
+        )
+
+        # Validate task belongs to selected project
+        if project and task and task.project_id != project.id:
+            raise serializers.ValidationError({
+                'task': 'Selected task does not belong to this project.'
+            })
+
+        # Validate subtask belongs to selected task
+        if subtask and task and subtask.task_id != task.id:
+            raise serializers.ValidationError({
+                'subtask': 'Selected subtask does not belong to this task.'
+            })
+
+        return attrs

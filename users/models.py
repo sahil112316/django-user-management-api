@@ -295,3 +295,85 @@ class UserAddress(BaseModel):
 
     def __str__(self):
         return f"{self.user.username} - {self.city} - {self.country}"
+
+
+
+
+# Issue Model
+class Issue(BaseModel):
+
+    STATUS_CHOICES = [
+        ('Open', 'Open'),
+        ('In Progress', 'In Progress'),
+        ('Resolved', 'Resolved'),
+    ]
+
+    PRIORITY_CHOICES = [
+        ('Medium', 'Medium'),
+        ('High', 'High'),
+    ]
+
+    title = models.CharField(
+        max_length=255,
+        unique=True
+    )
+
+    description = models.TextField()
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='issues'
+    )
+
+    task = models.ForeignKey(
+        ProjectTask,
+        on_delete=models.CASCADE,
+        related_name='issues'
+    )
+
+    subtask = models.ForeignKey(
+        ProjectSubTask,
+        on_delete=models.CASCADE,
+        related_name='issues',
+        null=True,
+        blank=True
+    )
+
+    developer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='assigned_issues'
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='Open'
+    )
+
+    priority = models.CharField(
+        max_length=10,
+        choices=PRIORITY_CHOICES,
+        default='Medium'
+    )
+
+    resolved_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    def save(self, *args, **kwargs):
+
+        from django.utils import timezone
+
+        if self.status == 'Resolved':
+            if not self.resolved_at:
+                self.resolved_at = timezone.now()
+        else:
+            self.resolved_at = None
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title
